@@ -1,7 +1,7 @@
 const logger = require('../utils/logger');
 const { Scenes } = require('telegraf');
 const { Homework } = require('../models');
-const { findNextLesson, getTagContext } = require('../utils/scheduleUtils');
+const { findNextLesson, getTagContext, resolveNearestFuture } = require('../utils/scheduleUtils');
 const { buildAudienceTag, isSubgroupOnlyChoice } = require('../utils/audience');
 const { formatDate, getDayName, getNextDayOfWeek } = require('../utils/dateUtils');
 const { getCalendarDayOfWeek, getMoscowToday } = require('../utils/moscowTime');
@@ -86,7 +86,10 @@ async function findAllVariants(subjectName, profile) {
 }
 
 /**
- * Ближайшая дата урока для конкретного schedule (начиная с завтрашней недели).
+ * Legacy sync-фолбэк даты для конкретного schedule (day-границу не учитывает:
+ * для прошедшего сегодня урока даст тот же будний день через неделю).
+ * Primary путь — resolveNearestFuture; это только запасной, если резолвер
+ * недоступен (исключение БД). Семантику getNextDayOfWeek (<=0 → +7) не менять.
  * @param {object} schedule
  * @returns {Date}
  */
@@ -143,17 +146,43 @@ async function showVariantPicker(ctx, subjectName, variants) {
  * @param {object} schedule
  */
 async function proceedWithSchedule(ctx, schedule) {
-  const date = nextDateForSchedule(schedule);
-  ctx.wizard.state.scheduleId = schedule.id;
+  // Tap-путь (quick/hw_pick): дата через time-aware резолвер по предмету
+  // нажатой строки — ближайший будущий occurrence среди ВСЕХ совпадений
+  // предмета (сегодня, если слот ещё не начался по звонкам, иначе ближайшая
+  // будущая дата). Резолвер же задаёт scheduleId: будний день даты обязан
+  // совпадать с днём schedule, иначе ДЗ не покажется в дневных видах.
+  // preferScheduleId уважает явный выбор на ничьей (hw_pick-варианты с общим
+  // днём/уроком, различающиеся только подгруппой). Disambiguation и показ
+  // существующих ниже — без изменений.
+  let effective = schedule;
+  let date = null;
+  try {
+    const resolved = await resolveNearestFuture({
+      subjectName: schedule.subjectName,
+      now: new Date(),
+      profile: await resolveAudienceProfile(ctx),
+      preferScheduleId: schedule.id
+    });
+    if (resolved) {
+      effective = resolved.schedule;
+      date = resolved.date;
+    }
+  } catch (e) {
+    logger.error('resolveNearestFuture fallback', e.message || e);
+  }
+  if (!date) {
+    date = nextDateForSchedule(schedule);
+  }
+  ctx.wizard.state.scheduleId = effective.id;
   ctx.wizard.state.date = date;
-  ctx.wizard.state.subjectName = schedule.subjectName;
+  ctx.wizard.state.subjectName = effective.subjectName;
   ctx.wizard.state.pendingPick = null;
 
   // Строка даты из тех же локальных Y-M-D (инвариант с заголовком и расписанием)
   const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   let rows = [];
   try {
-    rows = await fetchExistingHomework(schedule.id, dateStr);
+    rows = await fetchExistingHomework(effective.id, dateStr);
   } catch (e) {
     logger.error('fetchExistingHomework', e.message || e);
     rows = [];
@@ -165,7 +194,7 @@ async function proceedWithSchedule(ctx, schedule) {
     await ctx.reply(
       `✅ Найден ближайший урок:\n\n` +
         `📅 ${getDayName(dayOfWeek)}, ${formatDate(date)}\n` +
-        `📚 ${schedule.lessonNumber} урок: ${schedule.subjectName}\n\n` +
+        `📚 ${effective.lessonNumber} урок: ${effective.subjectName}\n\n` +
         `📝 Теперь введите текст домашнего задания:`,
       {
         reply_markup: {
@@ -179,7 +208,7 @@ async function proceedWithSchedule(ctx, schedule) {
   ctx.wizard.state.pendingMode = null;
   ctx.wizard.state.seenLastId = last.id;
   ctx.wizard.state.seenUpdatedAt = last.updatedAt;
-  const text = await formatExistingHomeworkText({ subjectName: schedule.subjectName, date, rows });
+  const text = await formatExistingHomeworkText({ subjectName: effective.subjectName, date, rows });
   await ctx.reply(text, { reply_markup: existingHomeworkKeyboard() });
 }
 

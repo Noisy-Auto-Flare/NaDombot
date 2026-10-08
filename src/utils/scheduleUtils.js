@@ -1,7 +1,7 @@
 const { Op } = require('sequelize');
 const { Schedule } = require('../models');
 const { getNextDayOfWeek } = require('./dateUtils');
-const { getMoscowDayOfWeek, getCalendarDayOfWeek, getMoscowToday } = require('./moscowTime');
+const { getMoscowDayOfWeek, getCalendarDayOfWeek, getMoscowToday, getMoscowNow, parseHHMM } = require('./moscowTime');
 const { getHomeworkVisibility, HOMEWORK_VISIBILITY_SHARED } = require('./settings');
 const { subjectsMatch } = require('./subjectNormalizer');
 const { isVisibleWithScope, buildAudienceTag } = require('./audience');
@@ -73,6 +73,102 @@ async function findNextLesson(subjectName, fromDate = new Date(), userProfile = 
     schedule: firstSchedule,
     date: lessonDate,
   };
+}
+
+/**
+ * Ближайший будущий occurrence урока по предмету с учётом времени звонков (tap-путь).
+ * Контракт findNextLesson НЕ меняет (тот day-level, без звонков); это отдельный
+ * time-aware резолвер для быстрых кнопок / hw_pick.
+ * Кандидаты — те же, что в findNextLesson (subjectsMatch + фильтр аудитории
+ * при профиле+флаге). Для каждого кандидата — ближайший будущий occurrence:
+ * сегодня, если слот сегодня ещё не начался (bell.start > now по Москве),
+ * иначе ближайшая будущая дата этого буднего дня (getNextDayOfWeek, <=0 → +7).
+ * Возвращает минимум по datetime {schedule, date} или null, если совпадений нет.
+ * @param {{subjectName:string, now?:Date, profile?:object|null, preferScheduleId?:number|null}} options
+ * @returns {Promise<{schedule: object, date: Date}|null>}
+ */
+async function resolveNearestFuture({ subjectName, now = new Date(), profile = null, preferScheduleId = null } = {}) {
+  const all = await Schedule.findAll({
+    order: [
+      ['dayOfWeek', 'ASC'],
+      ['lessonNumber', 'ASC'],
+    ],
+  });
+
+  let schedules = all.filter((s) => subjectsMatch(s.subjectName, subjectName));
+
+  if (profile) {
+    let enabled = false;
+    try {
+      const { isMultiprofileEnabled } = require('./settings');
+      enabled = await isMultiprofileEnabled();
+    } catch (_e) {
+      enabled = false;
+    }
+    // Тот же фильтр, что в findNextLesson (P2 scope='all'/master OFF — только класс)
+    schedules = schedules.filter((s) => isVisibleWithScope(s, profile, enabled));
+  }
+
+  if (schedules.length === 0) {
+    return null;
+  }
+
+  // now — instant «сейчас»: московский день/время МОМЕНТА (правило moscowTime.js)
+  const moscow = getMoscowNow(now);
+  const today = getMoscowToday(now);
+  let nowMinutes = null;
+  try {
+    nowMinutes = parseHHMM(moscow.hhmm);
+  } catch (_e) {
+    nowMinutes = null;
+  }
+
+  let bellMap = null;
+  try {
+    const LessonTimeService = require('../services/LessonTimeService');
+    bellMap = await LessonTimeService.getBellScheduleMap();
+  } catch (_e) {
+    bellMap = null;
+  }
+
+  let best = null;
+  for (const schedule of schedules) {
+    let occurrence = null;
+    if (schedule.dayOfWeek === moscow.dayOfWeek && bellMap && nowMinutes != null) {
+      const bell = bellMap.get(schedule.lessonNumber);
+      let startsLater = false;
+      if (bell && bell.start) {
+        try {
+          startsLater = parseHHMM(bell.start) > nowMinutes;
+        } catch (_e) {
+          startsLater = false;
+        }
+      }
+      // Слот сегодня ещё не начался → occurrence сегодня; иначе — на следующей неделе
+      occurrence = startsLater ? new Date(today) : getNextDayOfWeek(today, schedule.dayOfWeek);
+    } else {
+      occurrence = getNextDayOfWeek(today, schedule.dayOfWeek);
+    }
+    const candidate = { schedule, date: occurrence };
+    if (!best) {
+      best = candidate;
+      continue;
+    }
+    const t = occurrence.getTime();
+    const bt = best.date.getTime();
+    if (t < bt) {
+      best = candidate;
+    } else if (t === bt) {
+      // Ничья по дате: явный выбор (tap/hw_pick) важнее, иначе меньший номер урока
+      const bestPreferred = preferScheduleId != null && best.schedule.id === preferScheduleId;
+      const candPreferred = preferScheduleId != null && schedule.id === preferScheduleId;
+      if ((candPreferred && !bestPreferred) ||
+          (candPreferred === bestPreferred && schedule.lessonNumber < best.schedule.lessonNumber)) {
+        best = candidate;
+      }
+    }
+  }
+  return best;
 }
 
 /**
@@ -348,6 +444,7 @@ function splitMessageChunks(text, limit = MESSAGE_CHUNK_LIMIT) {
 
 module.exports = {
   findNextLesson,
+  resolveNearestFuture,
   getScheduleForDay,
   getHomeworkForDate,
   getHomeworkForWeek,
