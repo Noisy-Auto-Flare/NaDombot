@@ -293,7 +293,40 @@ describe('P2 запись: optimistic locking замены', () => {
     }
   });
 
-  test('P0 shared: замена чужой строки → конфликт, текст и автор не меняются', async () => {
+  test('P0 shared: add-flow показывает не-владельцу чужую строку и даёт её заменить', async () => {
+    const DATE_ADD = '2026-10-08';
+    const { Homework } = require('../../src/models');
+    await Homework.create({ userId: TECH_ID, scheduleId: schedId, date: DATE_ADD, content: 'старая домашка' });
+    await setHomeworkVisibility('shared');
+    try {
+      const { ctx, calls } = createMockCtx({ userId: SOC_ID, firstName: 'Petr', username: 'petr' });
+      const schedule = { id: schedId, subjectName: 'Математика', lessonNumber: 1, dayOfWeek: 1 };
+      await proceedWithScheduleDate(ctx, schedule, parseCalendarDate(DATE_ADD));
+      const text = replyTexts(calls).join('\n');
+      // shared: чужая строка видна с автором и предлагается к замене
+      expect(text).toContain('уже есть записи');
+      expect(text).toContain('старая домашка');
+      expect(text).toContain('@ivan');
+      expect(ctx.wizard.state.pendingMode).toBeNull();
+      const res = await replaceHomeworkConditional({
+        scheduleId: schedId,
+        dateStr: DATE_ADD,
+        lastId: ctx.wizard.state.seenLastId,
+        seenUpdatedAt: ctx.wizard.state.seenUpdatedAt,
+        content: 'новая домашка от soc',
+        userId: SOC_ID
+      });
+      expect(res.ok).toBe(true);
+      const after = await fetchExistingHomework(schedId, DATE_ADD, SOC_ID);
+      expect(after.length).toBe(1);
+      expect(after[0].content).toBe('новая домашка от soc');
+      expect(String(after[0].userId)).toBe(String(SOC_ID));
+    } finally {
+      await setHomeworkVisibility('personal');
+    }
+  });
+
+  test('P0 shared: замена чужой строки ok — автором становится заменивший', async () => {
     await setHomeworkVisibility('shared');
     try {
       const rows = await fetchExistingHomework(schedId, DATE2, SOC_ID);
@@ -306,16 +339,13 @@ describe('P2 запись: optimistic locking замены', () => {
         content: 'чужая замена (shared)',
         userId: SOC_ID
       });
-      expect(res.ok).toBe(false);
-      expect(res.conflict).toBe(true);
-      // Конфликтный перепоказ — свежие строки (shared видит все)
-      expect(res.rows.length).toBe(1);
-      expect(res.rows[0].content).toBe('вариант 1');
+      expect(res.ok).toBe(true);
       const after = await fetchExistingHomework(schedId, DATE2, SOC_ID);
+      // Замена, а не вторая строка
       expect(after.length).toBe(1);
-      expect(after[0].content).toBe('вариант 1');
-      // Автор исходной строки не переписан на того, кто нажал «Заменить»
-      expect(String(after[0].userId)).toBe(String(TECH_ID));
+      expect(after[0].content).toBe('чужая замена (shared)');
+      // Прод-поведение shared: авторство переходит к тому, кто заменил
+      expect(String(after[0].userId)).toBe(String(SOC_ID));
     } finally {
       await setHomeworkVisibility('personal');
     }
@@ -324,7 +354,7 @@ describe('P2 запись: optimistic locking замены', () => {
   test('P0 shared: замена СВОЕЙ строки ok, автор сохраняется', async () => {
     await setHomeworkVisibility('shared');
     try {
-      const rows = await fetchExistingHomework(schedId, DATE2, TECH_ID);
+      const rows = await fetchExistingHomework(schedId, DATE2, SOC_ID);
       expect(rows.length).toBe(1);
       const res = await replaceHomeworkConditional({
         scheduleId: schedId,
@@ -332,13 +362,13 @@ describe('P2 запись: optimistic locking замены', () => {
         lastId: rows[0].id,
         seenUpdatedAt: rows[0].updatedAt,
         content: 'вариант 2 (shared, своя)',
-        userId: TECH_ID
+        userId: SOC_ID
       });
       expect(res.ok).toBe(true);
-      const after = await fetchExistingHomework(schedId, DATE2, TECH_ID);
+      const after = await fetchExistingHomework(schedId, DATE2, SOC_ID);
       expect(after.length).toBe(1);
       expect(after[0].content).toBe('вариант 2 (shared, своя)');
-      expect(String(after[0].userId)).toBe(String(TECH_ID));
+      expect(String(after[0].userId)).toBe(String(SOC_ID));
     } finally {
       await setHomeworkVisibility('personal');
     }
@@ -346,6 +376,10 @@ describe('P2 запись: optimistic locking замены', () => {
 
   test('P0 personal: замена СВОЕЙ строки ok, автор сохраняется', async () => {
     await setHomeworkVisibility('personal');
+    const { Homework } = require('../../src/models');
+    // Предыдущий shared-тест передал авторство SOC_ID — возвращаем строку TECH_ID.
+    const row = await Homework.findOne({ where: { scheduleId: schedId, date: DATE2 } });
+    await Homework.update({ userId: TECH_ID }, { where: { id: row.id }, silent: true });
     try {
       const rows = await fetchExistingHomework(schedId, DATE2, TECH_ID);
       expect(rows.length).toBe(1);

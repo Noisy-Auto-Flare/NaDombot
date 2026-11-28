@@ -101,19 +101,29 @@ function existingHomeworkKeyboard() {
 /**
  * Условная замена последней строки по (scheduleId, date) с проверкой updatedAt
  * (optimistic locking, P2 §13.2). Upsert-замену НЕ делаем.
- * P0: и в personal, и в shared менять можно только СВОЮ строку (userId в WHERE);
- * в shared авторство сохраняется: пишем только content, userId не переписываем.
+ *
+ * Политика записи зависит от режима видимости (осознанное продуктовое решение):
+ * - shared — коллективная домашка: заменить может ЛЮБОЙ пользователь, авторство
+ *   строки переходит к заменившему (userId пишется в UPDATE), как в проде;
+ * - personal — приватная домашка: заменить может только владелец строки
+ *   (userId в WHERE), авторство не меняется (пишем только content).
+ * Это не дыра в правах: в shared строки по определению общие для всех.
  * Ошибки БД не превращаются в конфликт — пробрасываются вызывающему коду.
  * @param {{scheduleId: number, dateStr: string, lastId: number, seenUpdatedAt: Date|string, content: string, userId: number|string|null}} params
  * @returns {Promise<{ok: boolean, conflict?: boolean, rows?: Array}>}
  */
 async function replaceHomeworkConditional({ scheduleId, dateStr, lastId, seenUpdatedAt, content, userId }) {
+  // userId обязателен всегда: Homework.userId NOT NULL.
   if (userId == null) return { ok: false, conflict: true, rows: [] };
+  const visibility = await getHomeworkVisibility();
+  const isShared = visibility === HOMEWORK_VISIBILITY_SHARED;
   const seen = seenUpdatedAt instanceof Date ? seenUpdatedAt : new Date(seenUpdatedAt);
-  // userId обязателен в любом режиме видимости: чужую строку заменять нельзя.
-  const where = { id: lastId, scheduleId, date: dateStr, updatedAt: seen, userId };
-  // Только content: автор строки не меняется даже в shared.
-  const res = await Homework.update({ content }, { where });
+  // personal: WHERE по владельцу; shared: userId в WHERE не ограничиваем.
+  const where = { id: lastId, scheduleId, date: dateStr, updatedAt: seen };
+  if (!isShared) where.userId = userId;
+  // shared: авторством становится заменивший; personal: автор остаётся прежним.
+  const values = isShared ? { content, userId } : { content };
+  const res = await Homework.update(values, { where });
   const affected = Array.isArray(res) ? res[0] : res;
   if (affected > 0) return { ok: true };
   const rows = await fetchExistingHomework(scheduleId, dateStr, userId);

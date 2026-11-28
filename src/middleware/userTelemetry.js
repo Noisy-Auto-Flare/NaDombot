@@ -17,13 +17,18 @@ function extractCommandName(text) {
 }
 
 /**
- * Middleware Telegraf — телеметрия пользователя на каждом апдейте.
- * Делает upsert User + создаёт UserEvent с durationMs (замер вокруг next())
- * и status (ok/error). Никогда не блокирует бота.
+ * Middleware Telegraf — минимальная телеметрия пользователя на каждом апдейте.
+ * Всегда делает upsert User (lastSeenAt, interactionCount, lastAction) и замеряет
+ * durationMs вокруг next().
  *
- * Приватность: содержимое сообщений не сохраняется. Для сообщений payload —
- * 'message' (или имя команды), для callback — публичный callback_data.
- * В meta остаются только chatType, callbackData и длина сообщения.
+ * UserEvent пишется ТОЛЬКО для команд и ошибок:
+ *  - команда (текст начинается с '/') → type='command', payload=имя команды;
+ *  - ошибка в следующем обработчике → status='error' (type остаётся видом апдейта).
+ * Обычные сообщения и routine callback-нажатия в user_events не пишутся —
+ * это основной источник объёма/write-amplification.
+ *
+ * Приватность: содержимое сообщений не сохраняется. В meta остаются только
+ * chatType, callbackData и длина сообщения.
  *
  * Корректно обрабатывает апдейты без ctx.from (например channel_post).
  *
@@ -42,8 +47,8 @@ async function userTelemetry(ctx, next) {
     const commandName = extractCommandName(messageText);
     const callbackData = typeof ctx.callbackQuery?.data === 'string' ? ctx.callbackQuery.data : null;
 
-    // Короткий payload: callback_data (публичное действие UI) либо
-    // 'message' / имя команды. Текст сообщения никогда не попадает в БД.
+    // Короткий payload для users.lastAction: callback_data (публичное действие UI)
+    // либо 'message' / имя команды. Текст сообщения никогда не попадает в БД.
     let payload;
     if (ctx.callbackQuery) {
       payload = callbackData ? callbackData.slice(0, 64) : 'callback';
@@ -53,7 +58,9 @@ async function userTelemetry(ctx, next) {
       payload = ctx.updateType || null;
     }
 
-    const type = ctx.callbackQuery ? 'callback' : ctx.message ? 'message' : 'command';
+    // Вид события для редких записей (команды/ошибки); для команд — всегда 'command'.
+    // Для ошибки без команды остаётся вид апдейта (callback/message) — ENUM не расширяем.
+    const eventType = commandName ? 'command' : ctx.callbackQuery ? 'callback' : 'message';
 
     const userData = {
       userId: ctx.from.id,
@@ -90,27 +97,31 @@ async function userTelemetry(ctx, next) {
       throw nextErr;
     } finally {
       const durationMs = Date.now() - startedAt;
-      // UserEvent — не блокировать бота если упало
-      try {
-        await UserEvent.create({
-          userId: ctx.from.id,
-          type,
-          payload: payload?.slice(0, 64) || null,
-          meta: {
-            chatType: ctx.chat?.type || null,
-            callbackData: callbackData ? callbackData.slice(0, 200) : null,
-            // Метрика без содержимого: длина текста, не сам текст.
-            messageLength: messageText != null ? messageText.length : null
-          },
-          durationMs,
-          status
-        });
-      } catch (e) {
-        logger.error('UserEvent', e.message);
+      // Минимальная телеметрия: только команды и ошибки. Routine callbacks/messages
+      // не создают строк — иначе объём user_events растёт на каждый тап.
+      if (commandName || status === 'error') {
+        // UserEvent — не блокировать бота если упало
+        try {
+          await UserEvent.create({
+            userId: ctx.from.id,
+            type: eventType,
+            payload: payload?.slice(0, 64) || null,
+            meta: {
+              chatType: ctx.chat?.type || null,
+              callbackData: callbackData ? callbackData.slice(0, 200) : null,
+              // Метрика без содержимого: длина текста, не сам текст.
+              messageLength: messageText != null ? messageText.length : null
+            },
+            durationMs,
+            status
+          });
+        } catch (e) {
+          logger.error('UserEvent', e);
+        }
       }
     }
   } catch (e) {
-    logger.error('userTelemetry', e.message || e);
+    logger.error('userTelemetry', e);
     // next() мог не вызваться из-за падения upsert — пробуем пропустить дальше один раз
     if (!nextCalled) {
       return next();

@@ -15,9 +15,16 @@
  * Контракт sync: оба прогона syncDatabase() обязаны вернуть строго true.
  * false/undefined — FAIL (запуск бота при таком результате запрещён).
  *
+ * Безопасность: по умолчанию скрипт НИКОГДА не трогает рабочую БД.
+ *   - без аргументов создаётся одноразовая SQLite в os.tmpdir();
+ *   - SQLITE_PATH из окружения игнорируется (иначе `docker compose exec bot
+ *     npm run check-boot` писал бы в прод-том);
+ *   - --db PATH — явный выбор оператора (например, копия БД), путь не удаляется;
+ *   - временная БД и её артефакты (-wal/-shm/p0-backup) удаляются в finally,
+ *     если не передан --keep.
+ *
  * Использование:
- *   node scripts/check-boot.js [--db PATH] [--dump FILE] [--no-legacy-repair]
- *   SQLITE_PATH env тоже поддерживается (--db приоритетнее).
+ *   node scripts/check-boot.js [--db PATH] [--dump FILE] [--no-legacy-repair] [--keep]
  * Выход: 0 — все проверки зелёные, 1 — есть красные.
  */
 const path = require('path');
@@ -27,7 +34,7 @@ const { spawnSync } = require('child_process');
 const logger = require('../src/utils/logger');
 
 function parseArgs(argv) {
-  const out = { db: null, dump: null, legacyRepair: true };
+  const out = { db: null, dump: null, legacyRepair: true, keep: false };
   for (let i = 2; i < argv.length; i++) {
     if (argv[i] === '--db' && argv[i + 1]) {
       out.db = argv[++i];
@@ -35,12 +42,27 @@ function parseArgs(argv) {
       out.dump = argv[++i];
     } else if (argv[i] === '--no-legacy-repair') {
       out.legacyRepair = false;
+    } else if (argv[i] === '--keep') {
+      out.keep = true;
     } else if (argv[i] === '--help' || argv[i] === '-h') {
       out.help = true;
     }
   }
   return out;
 }
+
+/**
+ * Уникальная временная директория для одноразовой SQLite.
+ * Внутри неё же окажутся -wal/-shm/-journal и p0-backup, поэтому
+ * удаление директории целиком не оставляет мусора.
+ * @returns {string}
+ */
+function createTempDbDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), `nadombot-check-boot-${process.pid}-`));
+}
+
+// Открытый Sequelize-инстанс для гарантированного закрытия в finally main().
+let activeSequelize = null;
 
 const EXPECTED_TABLES = [
   'schedules',
@@ -56,17 +78,14 @@ const EXPECTED_TABLES = [
   'data_migrations'
 ];
 
-async function main() {
-  const args = parseArgs(process.argv);
-  if (args.help) {
-    logger.info('Usage: node scripts/check-boot.js [--db PATH] [--dump FILE] [--no-legacy-repair]');
-    process.exit(0);
-  }
-  if (args.db) {
-    process.env.SQLITE_PATH = args.db;
-  }
-  const dbPath = process.env.SQLITE_PATH || path.join(process.cwd(), 'data', 'db.sqlite');
-
+/**
+ * Все проверки boot-контракта на уже выбранной БД.
+ * @param {{db: string|null, dump: string|null, legacyRepair: boolean, keep: boolean}} args
+ * @param {string} dbPath - выбранный путь SQLite (уже записан в process.env.SQLITE_PATH)
+ * @returns {Promise<number>} код выхода: 0 — PASS, 1 — есть FAIL
+ */
+async function runChecks(args, dbPath) {
+  const origLog = console.log;
   const failures = [];
   const passes = [];
   function ok(name) {
@@ -80,7 +99,6 @@ async function main() {
 
   // Перехватываем console.* на время syncDatabase для grep-маркеров
   const captured = [];
-  const origLog = console.log;
   const origWarn = console.warn;
   const origError = console.error;
   function capture(...a) {
@@ -96,8 +114,9 @@ async function main() {
     sequelize = dbmod.sequelize;
   } catch (e) {
     fail('require src/config/database', e.message);
-    process.exit(1);
+    return 1;
   }
+  activeSequelize = sequelize;
 
   async function runSyncCapture(tag) {
     captured.length = 0;
@@ -183,7 +202,7 @@ async function main() {
    */
   async function runLegacyRepairCase() {
     const { Sequelize: SequelizeCtor, QueryTypes: QT } = require('sequelize');
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-boot-legacy-'));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), `nadombot-check-boot-legacy-${process.pid}-`));
     const legacyPath = path.join(tmpDir, 'legacy.db');
     let fixture = null;
     let check = null;
@@ -383,20 +402,68 @@ async function main() {
     origLog('legacy-repair: пропущен (--no-legacy-repair)');
   }
 
-  try {
-    await sequelize.close();
-  } catch (_e) {
-    void _e;
-  }
-
   origLog(`\nИтог: PASS ${passes.length}, FAIL ${failures.length} (db=${dbPath})`);
   if (failures.length) {
     origLog(`FAIL: ${failures.join('; ')}`);
-    process.exit(1);
+    return 1;
   }
+  return 0;
 }
 
-main().catch((e) => {
-  logger.error(`❌ check-boot упал: ${e.stack || e.message}`);
-  process.exit(1);
-});
+async function main() {
+  const args = parseArgs(process.argv);
+  const origLog = console.log;
+  if (args.help) {
+    logger.info('Usage: node scripts/check-boot.js [--db PATH] [--dump FILE] [--no-legacy-repair] [--keep]');
+    return 0;
+  }
+
+  // Безопасный выбор БД: по умолчанию только одноразовая temp-БД.
+  // SQLITE_PATH намеренно НЕ читаем: в Docker там прод-том (/app/data/db.sqlite).
+  const envDbPath = process.env.SQLITE_PATH;
+  const tempDir = args.db ? null : createTempDbDir();
+  const tempDbPath = tempDir ? path.join(tempDir, `nadombot-check-boot-${process.pid}-${Date.now()}.sqlite`) : null;
+  const dbPath = args.db || tempDbPath;
+  process.env.SQLITE_PATH = dbPath;
+
+  if (args.db) {
+    origLog(`check-boot: явная БД (--db): ${dbPath}`);
+  } else {
+    origLog(`check-boot: временная БД: ${dbPath}`);
+    if (envDbPath) {
+      origLog('check-boot: SQLITE_PATH из окружения игнорируется (явный путь — только через --db)');
+    }
+  }
+
+  let code = 1;
+  try {
+    code = await runChecks(args, dbPath);
+  } finally {
+    try {
+      if (activeSequelize) await activeSequelize.close();
+    } catch (_e) {
+      void _e;
+    }
+    if (tempDir) {
+      if (args.keep) {
+        origLog(`check-boot: временная БД сохранена (--keep): ${dbPath}`);
+      } else {
+        try {
+          // Удаляем директорию целиком: вместе с БД уходят -wal/-shm/-journal и p0-backup.
+          fs.rmSync(tempDir, { recursive: true, force: true });
+          origLog(`check-boot: временная БД удалена: ${dbPath}`);
+        } catch (cleanupErr) {
+          origLog(`check-boot: не удалось удалить временную БД ${tempDir}: ${cleanupErr.message}`);
+        }
+      }
+    }
+  }
+  return code;
+}
+
+main()
+  .then((code) => process.exit(code))
+  .catch((e) => {
+    logger.error(`❌ check-boot упал: ${e.stack || e.message}`);
+    process.exit(1);
+  });
