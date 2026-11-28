@@ -228,6 +228,69 @@ describe('import-db: closure секционных групп', () => {
     expect(await Schedule.findAll({ order: [['id']], raw: true })).toEqual(schedulesBefore);
     expect(await Homework.findAll({ order: [['id']], raw: true })).toEqual(homeworksBefore);
   });
+
+  test('{schedules} без homeworks при существующем целевом ДЗ → отказ до записи, ДЗ на месте', async () => {
+    const targetSchedule = await Schedule.create({
+      dayOfWeek: 6,
+      lessonNumber: 9,
+      subjectName: 'Целевой урок',
+      room: '900',
+      classId: '10А',
+      trackId: null,
+      subgroupId: null
+    });
+    const targetHomework = await Homework.create({
+      userId: TEST_USER_ID,
+      scheduleId: targetSchedule.id,
+      date: '2026-12-01',
+      content: 'Целевое ДЗ'
+    });
+    const schedulesBefore = await Schedule.findAll({ order: [['id']], raw: true });
+    const homeworksBefore = await Homework.findAll({ order: [['id']], raw: true });
+
+    const imp = runImport({
+      schedules: [
+        {
+          dayOfWeek: 0,
+          lessonNumber: 1,
+          subjectName: 'Подмена',
+          classId: '10А',
+          trackId: null,
+          subgroupId: null
+        }
+      ]
+    });
+
+    expect(imp.status).toBe(1);
+    expect(String(imp.stderr)).toContain('неполный дамп');
+    expect(String(imp.stderr)).toContain('homeworks');
+    expect(String(imp.stderr)).toContain('Ни одна таблица не изменена');
+
+    const savedHomework = await Homework.findByPk(targetHomework.id);
+    expect(savedHomework).not.toBeNull();
+    expect(savedHomework.content).toBe('Целевое ДЗ');
+    expect(await Schedule.findByPk(targetSchedule.id)).not.toBeNull();
+    expect(await Schedule.findAll({ order: [['id']], raw: true })).toEqual(schedulesBefore);
+    expect(await Homework.findAll({ order: [['id']], raw: true })).toEqual(homeworksBefore);
+  });
+
+  test.each([
+    ['userProfiles', { userProfiles: [] }],
+    ['userEvents', { userEvents: [] }]
+  ])('{%s} без users → exit 1, ничего не пишет', async (_section, dump) => {
+    const usersBefore = await User.findAll({ order: [['userId']], raw: true });
+    const profilesBefore = await UserProfile.findAll({ order: [['userId']], raw: true });
+    const eventsBefore = await UserEvent.findAll({ order: [['id']], raw: true });
+
+    const imp = runImport(dump, ['--yes']);
+
+    expect(imp.status).toBe(1);
+    expect(String(imp.stderr)).toContain('неполный дамп');
+    expect(String(imp.stderr)).toContain('users');
+    expect(await User.findAll({ order: [['userId']], raw: true })).toEqual(usersBefore);
+    expect(await UserProfile.findAll({ order: [['userId']], raw: true })).toEqual(profilesBefore);
+    expect(await UserEvent.findAll({ order: [['id']], raw: true })).toEqual(eventsBefore);
+  });
 });
 
 describe('import-db: ledger не затирается legacy/пустым дампом', () => {

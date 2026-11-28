@@ -21,7 +21,7 @@ const scheduleService = require('../../src/services/scheduleService');
 const { getMoscowToday, getCalendarDayOfWeek } = require('../../src/utils/moscowTime');
 const addHomeworkScene = require('../../src/scenes/addHomeworkScene');
 const addHomeworkOnDateScene = require('../../src/scenes/addHomeworkOnDateScene');
-const { createMockCtx, replyTexts } = require('../e2e/mockCtx');
+const { createMockCtx, replyTexts, replyButtons } = require('../e2e/mockCtx');
 
 const TECH = 7101;
 const NOPROFILE = 7102;
@@ -329,6 +329,38 @@ describe('hw_variants:<iso> — источник pendingDate для hw_variant',
       expect(ctx.wizard.state.pendingDate).toBeUndefined();
     }
   );
+
+  test('без профиля при мультипрофиле: ни вариантов, ни ID/кабинетов/предметов', async () => {
+    const state = { subjectName: 'ПроверкаДат' };
+    const { ctx, calls } = makeCtx(NOPROFILE, `hw_variants:${TOMORROW_ISO}`, state);
+    await addHomeworkOnDateScene.steps[1](ctx);
+
+    const text = replyTexts(calls).join('\n');
+    expect(text.toLowerCase()).toContain('профиль не выбран');
+    expect(text).not.toContain('ПроверкаДат');
+    expect(text).not.toContain(String(visibleTech.id));
+    expect(text).not.toContain(String(variantTech2.id));
+    expect(text).not.toContain('101');
+    expect(text).not.toContain('102');
+    expect(ctx.wizard.state.pendingVariants).toBeUndefined();
+    const buttons = replyButtons(calls);
+    expect(buttons.some((b) => b.startsWith('hw_variant:'))).toBe(false);
+    expect(buttons).toContain('select_profile');
+  });
+
+  test('чужой трек при мультипрофиле: варианты не найдены, данные не утекают', async () => {
+    const state = { subjectName: 'ПроверкаДатЧужая' };
+    const { ctx, calls } = makeCtx(TECH, `hw_variants:${TOMORROW_ISO}`, state);
+    await addHomeworkOnDateScene.steps[1](ctx);
+
+    const text = replyTexts(calls).join('\n');
+    expect(text).toContain('Варианты не найдены');
+    expect(text).not.toContain('ПроверкаДатЧужая');
+    expect(text).not.toContain(String(foreignSoc.id));
+    expect(text).not.toContain('202');
+    expect(ctx.wizard.state.pendingVariants).toBeUndefined();
+    expect(replyButtons(calls).some((b) => b.startsWith('hw_variant:'))).toBe(false);
+  });
 });
 
 describe('hw_variant:<scheduleId>:<iso>', () => {

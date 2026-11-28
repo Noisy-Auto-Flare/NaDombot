@@ -35,6 +35,16 @@ describe('logger.safeError', () => {
     expect(logger.safeError(err).message).toBe('database error');
   });
 
+  test('SQL в err.message (не только query) маскируется, query не попадает в результат', () => {
+    const err = new Error('DELETE FROM settings WHERE value = SECRET');
+    err.query = 'UPDATE users SET token = SECRET';
+    const safe = logger.safeError(err);
+
+    expect(safe).toEqual({ name: 'Error', code: undefined, message: 'database error' });
+    expect(safe).not.toHaveProperty('query');
+    expect(JSON.stringify(safe)).not.toContain('SECRET');
+  });
+
   test('длинное message обрезается до 200 символов', () => {
     const safe = logger.safeError(new Error('x'.repeat(500)));
     expect(safe.message).toHaveLength(200);

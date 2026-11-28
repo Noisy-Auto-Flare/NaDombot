@@ -33,6 +33,7 @@ const mockLogger = {
 };
 
 const mockSyncDatabase = jest.fn(async () => false);
+const mockTestConnection = jest.fn(async () => true);
 
 jest.mock('../../src/config/bot', () => mockBot);
 jest.mock('../../src/utils/logger', () => mockLogger);
@@ -44,7 +45,7 @@ jest.mock('../../src/config/database', () => {
   const actual = jest.requireActual('../../src/config/database');
   return {
     ...actual,
-    testConnection: jest.fn(async () => true),
+    testConnection: (...args) => mockTestConnection(...args),
     syncDatabase: (...args) => mockSyncDatabase(...args)
   };
 });
@@ -56,6 +57,8 @@ beforeEach(() => {
   mockBot.launch.mockClear();
   mockLogger.error.mockClear();
   mockSyncDatabase.mockReset();
+  mockTestConnection.mockReset();
+  mockTestConnection.mockResolvedValue(true);
 });
 
 afterAll(async () => {
@@ -106,4 +109,48 @@ test('syncDatabase() === true → бот запускается', async () => {
 
   onceSpy.mockRestore();
   exitSpy.mockRestore();
+});
+
+test('testConnection() === false → ошибка, exit(1), syncDatabase и launch не вызваны', async () => {
+  mockTestConnection.mockResolvedValueOnce(false);
+  const exitError = new Error('process.exit(1)');
+  const exitSpy = jest.spyOn(process, 'exit').mockImplementation(() => {
+    throw exitError;
+  });
+
+  try {
+    await expect(startBot()).rejects.toBe(exitError);
+
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(mockSyncDatabase).not.toHaveBeenCalled();
+    expect(mockBot.launch).not.toHaveBeenCalled();
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      'Не удалось подключиться к базе данных. Проверьте настройки.'
+    );
+  } finally {
+    exitSpy.mockRestore();
+  }
+});
+
+test('bot.launch rejects → safeError в лог, exit(1), signal handlers не ставятся', async () => {
+  mockTestConnection.mockResolvedValueOnce(true);
+  mockSyncDatabase.mockResolvedValueOnce(true);
+  const launchError = Object.assign(new Error('launch failed'), { code: 'ELAUNCH' });
+  mockBot.launch.mockRejectedValueOnce(launchError);
+  const exitSpy = jest.spyOn(process, 'exit').mockImplementation(() => undefined);
+  const onceSpy = jest.spyOn(process, 'once').mockImplementation(() => process);
+
+  try {
+    await startBot();
+
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(onceSpy).not.toHaveBeenCalled();
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      'Ошибка при запуске бота:',
+      expect.objectContaining({ name: 'Error', code: 'ELAUNCH', message: 'launch failed' })
+    );
+  } finally {
+    onceSpy.mockRestore();
+    exitSpy.mockRestore();
+  }
 });
