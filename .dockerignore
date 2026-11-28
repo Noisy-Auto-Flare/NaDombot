@@ -8,3 +8,16 @@ README.md
 *.log
 .vscode
 .idea
+
+# Локальные данные, бэкапы и внутренние документы не должны попадать в образ
+data/
+backups/
+backup*.json
+*.sqlite
+*.sqlite3
+docs/
+config/audience.json
+coverage/
+tests/
+.omo/
+.codegraph/
