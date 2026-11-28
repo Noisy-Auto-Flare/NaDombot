@@ -40,4 +40,4 @@ function resetStaleCallbackThrottle() {
   lastMenuAt.clear();
 }
 
-module.exports = { handleStaleCallback, resetStaleCallbackThrottle, STALE_CALLBACK_TEXT, STALE_CALLBACK_THROTTLE_MS };
+module.exports = { handleStaleCallback, resetStaleCallbackThrottle, STALE_CALLBACK_TEXT };

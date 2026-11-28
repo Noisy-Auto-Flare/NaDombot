@@ -54,30 +54,10 @@ async function setQuickPickThreshold(hhmm) {
   return normalized;
 }
 
-/**
- * Порог в минутах от полуночи.
- * @param {string} hhmm
- * @returns {number}
- */
-function getThresholdMinutes(hhmm) {
-  return parseHHMM(hhmm);
-}
-
-/**
- * Человекочитаемая метка порога.
- * @returns {Promise<string>}
- */
-async function getThresholdLabel() {
-  const v = await getQuickPickThreshold();
-  return v;
-}
-
 module.exports = {
   QUICK_PICK_THRESHOLD_KEY,
   DEFAULT_THRESHOLD,
   validateThreshold,
   getQuickPickThreshold,
   setQuickPickThreshold,
-  getThresholdMinutes,
-  getThresholdLabel,
 };

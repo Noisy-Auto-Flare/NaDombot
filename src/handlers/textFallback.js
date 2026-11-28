@@ -46,4 +46,4 @@ async function handleTextFallback(ctx) {
   return true;
 }
 
-module.exports = { handleTextFallback, TEXT_FALLBACK_HINT };
+module.exports = { handleTextFallback };

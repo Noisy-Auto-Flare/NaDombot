@@ -1,5 +1,10 @@
 const logger = require('../../utils/logger');
 const { getDayName } = require('../../utils/dateUtils');
+const {
+  formatMoscowDateTime,
+  formatMoscowDate,
+  formatMoscowTime: formatEventTime,
+} = require('../../utils/moscowTime');
 const scheduleService = require('../../services/scheduleService');
 const lessonTimeService = require('../../services/LessonTimeService');
 const { parseLessonInput, parseRoomInput } = require('../../utils/scheduleValidator');
@@ -831,76 +836,6 @@ async function handleStats(ctx) {
     logger.error('handleStats error', e);
     await ctx.reply('❌ Ошибка загрузки статистики.', adminBackKeyboard);
     return ctx.wizard.back();
-  }
-}
-
-function formatMoscowDateTime(date) {
-  if (!date) return '—';
-  try {
-    const d = date instanceof Date ? date : new Date(date);
-    if (isNaN(d.getTime())) return String(date);
-    const parts = new Intl.DateTimeFormat('ru-RU', {
-      timeZone: 'Europe/Moscow',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false
-    }).formatToParts(d);
-    const map = {};
-    for (const p of parts) map[p.type] = p.value;
-    return `${map.year}-${map.month}-${map.day} ${map.hour}:${map.minute}`;
-  } catch (_e) {
-    try {
-      return new Date(date).toISOString().slice(0, 16).replace('T', ' ');
-    } catch (_e2) {
-      return String(date);
-    }
-  }
-}
-
-function formatMoscowDate(date) {
-  if (!date) return '—';
-  try {
-    const d = date instanceof Date ? date : new Date(date);
-    if (isNaN(d.getTime())) return String(date);
-    const parts = new Intl.DateTimeFormat('ru-RU', {
-      timeZone: 'Europe/Moscow',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    }).formatToParts(d);
-    // fallback simple
-    const map = {};
-    for (const p of parts) map[p.type] = p.value;
-    if (map.year && map.month && map.day) return `${map.year}-${map.month}-${map.day}`;
-    return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
-  } catch (_e) {
-    try {
-      return new Date(date).toISOString().slice(0, 10);
-    } catch (_e2) {
-      return String(date);
-    }
-  }
-}
-
-function formatEventTime(date) {
-  if (!date) return '--:--';
-  try {
-    const d = date instanceof Date ? date : new Date(date);
-    if (isNaN(d.getTime())) return String(date);
-    const parts = new Intl.DateTimeFormat('ru-RU', {
-      timeZone: 'Europe/Moscow',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false
-    }).formatToParts(d);
-    const map = {};
-    for (const p of parts) map[p.type] = p.value;
-    return `${map.hour}:${map.minute}`;
-  } catch (_e) {
-    return '--:--';
   }
 }
 

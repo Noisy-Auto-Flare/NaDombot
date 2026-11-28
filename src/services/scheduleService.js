@@ -53,12 +53,6 @@ async function findAll() {
   });
 }
 
-async function findAllGroupedByDay() {
-  const schedules = await findAll();
-  const { groupByDay } = require('../utils/scheduleFormatter');
-  return { schedules, grouped: groupByDay(schedules) };
-}
-
 /**
  * Проверить занятость слота с учётом аудитории.
  * Поддерживает старый вызов isSlotTaken(day,lesson,excludeId)
@@ -362,7 +356,6 @@ async function deleteWithHomework(id) {
 module.exports = {
   findById,
   findAll,
-  findAllGroupedByDay,
   isSlotTaken,
   findBySubjectNormalized,
   create,

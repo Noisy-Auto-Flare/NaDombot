@@ -105,17 +105,8 @@ function stopUserEventsRetentionJob() {
   }
 }
 
-/**
- * Запустить очистку старых данных
- * Можно вызывать периодически (например, при запуске бота или по расписанию)
- */
-async function runCleanup() {
-  await cleanupOldHomeworks();
-}
-
 module.exports = {
   cleanupOldHomeworks,
-  runCleanup,
   cleanupOldUserEvents,
   startUserEventsRetentionJob,
   stopUserEventsRetentionJob,

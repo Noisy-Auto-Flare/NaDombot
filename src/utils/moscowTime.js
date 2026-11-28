@@ -52,6 +52,66 @@ function getMoscowNow(date = new Date()) {
 }
 
 /**
+ * Москва: 'YYYY-MM-DD HH:MM' для момента времени.
+ * Невалидная дата → String(date); пустое значение → '—'.
+ * @param {Date|string} date
+ * @returns {string}
+ */
+function formatMoscowDateTime(date) {
+  if (!date) return '—';
+  try {
+    const d = date instanceof Date ? date : new Date(date);
+    if (Number.isNaN(d.getTime())) return String(date);
+    const { isoDate, hhmm } = getMoscowNow(d);
+    return `${isoDate} ${hhmm}`;
+  } catch (_e) {
+    try {
+      return new Date(date).toISOString().slice(0, 16).replace('T', ' ');
+    } catch (_e2) {
+      return String(date);
+    }
+  }
+}
+
+/**
+ * Москва: 'YYYY-MM-DD' для момента времени.
+ * Невалидная дата → String(date); пустое значение → '—'.
+ * @param {Date|string} date
+ * @returns {string}
+ */
+function formatMoscowDate(date) {
+  if (!date) return '—';
+  try {
+    const d = date instanceof Date ? date : new Date(date);
+    if (Number.isNaN(d.getTime())) return String(date);
+    return getMoscowNow(d).isoDate;
+  } catch (_e) {
+    try {
+      return new Date(date).toISOString().slice(0, 10);
+    } catch (_e2) {
+      return String(date);
+    }
+  }
+}
+
+/**
+ * Москва: 'HH:MM' для момента времени.
+ * Невалидная дата → String(date); пустое значение → '--:--'.
+ * @param {Date|string} date
+ * @returns {string}
+ */
+function formatMoscowTime(date) {
+  if (!date) return '--:--';
+  try {
+    const d = date instanceof Date ? date : new Date(date);
+    if (Number.isNaN(d.getTime())) return String(date);
+    return getMoscowNow(d).hhmm;
+  } catch (_e) {
+    return '--:--';
+  }
+}
+
+/**
  * Get Moscow day of week 0=Mon ... 6=Sun for an INSTANT ("now").
  * RULE (P0 hotfix): use ONLY for instant-«сейчас» inputs (default `new Date()`:
  * findNextLesson fromDate, handleCurrentLesson, scene entry points).
@@ -171,6 +231,9 @@ function isTimeBetween(nowMinutes, startHHMM, endHHMM) {
 
 module.exports = {
   getMoscowNow,
+  formatMoscowDateTime,
+  formatMoscowDate,
+  formatMoscowTime,
   getMoscowDayOfWeek,
   getCalendarDayOfWeek,
   getMoscowToday,

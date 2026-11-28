@@ -1,5 +1,8 @@
 const {
   getMoscowNow,
+  formatMoscowDateTime,
+  formatMoscowDate,
+  formatMoscowTime,
   getMoscowToday,
   parseCalendarDate,
   parseHHMM,
@@ -154,6 +157,43 @@ describe('moscowTime', () => {
     test('29.02 високосного года валиден, невисокосного — нет', () => {
       expect(() => parseCalendarDate('2024-02-29')).not.toThrow();
       expect(() => parseCalendarDate('2026-02-29')).toThrow(/Invalid calendar date/);
+    });
+  });
+
+  describe('formatMoscowDateTime / formatMoscowDate / formatMoscowTime', () => {
+    test('московские дата и время для момента', () => {
+      const date = new Date('2024-09-02T09:00:00Z'); // Moscow 12:00
+      expect(formatMoscowDateTime(date)).toBe('2024-09-02 12:00');
+      expect(formatMoscowDate(date)).toBe('2024-09-02');
+      expect(formatMoscowTime(date)).toBe('12:00');
+    });
+
+    test('полночь: дата уже следующая, время 00:30', () => {
+      const date = new Date('2024-09-01T21:30:00Z'); // Moscow 2024-09-02 00:30
+      expect(formatMoscowDateTime(date)).toBe('2024-09-02 00:30');
+      expect(formatMoscowDate(date)).toBe('2024-09-02');
+      expect(formatMoscowTime(date)).toBe('00:30');
+    });
+
+    test('строковый вход обрабатывается как Date', () => {
+      expect(formatMoscowDateTime('2024-09-02T09:00:00Z')).toBe('2024-09-02 12:00');
+      expect(formatMoscowDate('2024-09-02T09:00:00Z')).toBe('2024-09-02');
+      expect(formatMoscowTime('2024-09-02T09:00:00Z')).toBe('12:00');
+    });
+
+    test('пустые значения: те же заглушки, что были в хелперах', () => {
+      expect(formatMoscowDateTime()).toBe('—');
+      expect(formatMoscowDateTime(null)).toBe('—');
+      expect(formatMoscowDate()).toBe('—');
+      expect(formatMoscowDate('')).toBe('—');
+      expect(formatMoscowTime()).toBe('--:--');
+      expect(formatMoscowTime(null)).toBe('--:--');
+    });
+
+    test('невалидная дата возвращает исходное значение', () => {
+      expect(formatMoscowDateTime('not-a-date')).toBe('not-a-date');
+      expect(formatMoscowDate('not-a-date')).toBe('not-a-date');
+      expect(formatMoscowTime('not-a-date')).toBe('not-a-date');
     });
   });
 

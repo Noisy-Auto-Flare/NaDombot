@@ -3,7 +3,9 @@ const { Scenes } = require('telegraf');
 const { Homework } = require('../models');
 const scheduleService = require('../services/scheduleService');
 const { getMoscowNow, getMoscowToday, getCalendarDayOfWeek, parseCalendarDate } = require('../utils/moscowTime');
-const { formatDate, getDayName } = require('../utils/dateUtils');
+const { formatDate, getDayName, toISODate } = require('../utils/dateUtils');
+const { dismissKeyboard } = require('../utils/navigation');
+const { homeworkCancelKeyboard } = require('../utils/keyboards');
 const { getRecentLessonRows, buildQuickPickLabel } = require('../utils/recentLessons');
 const { getTagContext } = require('../utils/scheduleUtils');
 const { buildAudienceTag, isSubgroupOnlyChoice, isVisibleWithScope } = require('../utils/audience');
@@ -16,20 +18,6 @@ const {
   replaceHomeworkConditional,
   handleChoiceCallback
 } = require('../utils/homeworkWrite');
-
-/**
- * Гашение протухшей клавиатуры исходного сообщения (F9): пустая клавиатура,
- * чтобы старые кнопки больше не срабатывали повторно. Всё в try/catch.
- * @param {object} ctx - Telegraf context
- * @returns {Promise<void>}
- */
-async function dismissKeyboard(ctx) {
-  try {
-    await ctx.editMessageReplyMarkup({ inline_keyboard: [] });
-  } catch (_e) {
-    void _e;
-  }
-}
 
 /**
  * Опции аудитории для записи (D4 + P2 scope): при отсутствии профиля — null
@@ -121,7 +109,7 @@ function buildDateKeyboard(schedules, baseDate, isAll = false) {
 
     const dd = String(d.getDate()).padStart(2, '0');
     const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const isoDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const isoDate = toISODate(d);
     const label = `${getShortDayName(dayOfWeek)} ${dd}.${mm}`;
 
     if (isAll && matching.length > 1) {
@@ -143,7 +131,7 @@ function buildDateKeyboard(schedules, baseDate, isAll = false) {
   for (let i = 0; i < buttons.length; i += 3) {
     keyboard.push(buttons.slice(i, i + 3));
   }
-  keyboard.push([{ text: '❌ Отменить', callback_data: 'homework_cancel' }]);
+  keyboard.push(...homeworkCancelKeyboard.reply_markup.inline_keyboard);
 
   return keyboard;
 }
@@ -170,7 +158,7 @@ function buildDateScheduleMap(schedules, baseDate) {
 
     if (matching.length === 0) continue;
 
-    const isoDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const isoDate = toISODate(d);
     map[isoDate] = matching.map((s) => s.id);
   }
   return map;
@@ -206,7 +194,7 @@ async function proceedWithScheduleDate(ctx, schedule, date) {
   // Defensive: привязка к предмету выбранного урока, а не к тому, что остался в state.
   ctx.wizard.state.subjectName = schedule.subjectName;
 
-  const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const dateStr = toISODate(date);
   let rows;
   try {
     rows = await fetchExistingHomework(schedule.id, dateStr, ctx.from && ctx.from.id);
@@ -226,11 +214,7 @@ async function proceedWithScheduleDate(ctx, schedule, date) {
     const dayOfWeek = getCalendarDayOfWeek(date);
     await ctx.reply(
       `📝 Теперь введите текст домашнего задания для ${schedule.subjectName} на ${getDayName(dayOfWeek)}, ${formatDate(date)} (${schedule.lessonNumber} урок):`,
-      {
-        reply_markup: {
-          inline_keyboard: [[{ text: '❌ Отменить', callback_data: 'homework_cancel' }]]
-        }
-      }
+      homeworkCancelKeyboard
     );
     return ctx.wizard.next();
   }
@@ -267,7 +251,7 @@ async function showDateVariantPicker(ctx, isoDate, matching) {
       const label = info.teacher || info.name || s.subgroupId || s.subjectName;
       return [{ text: label, callback_data: `hw_variant:${s.id}:${isoDate}` }];
     });
-    keyboard.push([{ text: '❌ Отменить', callback_data: 'homework_cancel' }]);
+    keyboard.push(...homeworkCancelKeyboard.reply_markup.inline_keyboard);
     await ctx.reply(`📚 ${humanDate}: у кого именно?`, {
       reply_markup: { inline_keyboard: keyboard }
     });
@@ -278,7 +262,7 @@ async function showDateVariantPicker(ctx, isoDate, matching) {
     const label = `${tag || s.subjectName} · ${s.lessonNumber} ур.`;
     return [{ text: label, callback_data: `hw_variant:${s.id}:${isoDate}` }];
   });
-  keyboard.push([{ text: '❌ Отменить', callback_data: 'homework_cancel' }]);
+  keyboard.push(...homeworkCancelKeyboard.reply_markup.inline_keyboard);
   await ctx.reply(`📚 ${humanDate}: несколько вариантов — выбери:`, {
     reply_markup: { inline_keyboard: keyboard }
   });
@@ -316,7 +300,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
     for (const row of quickRows) {
       keyboard.push([{ text: buildQuickPickLabel(row, quickTagCtx), callback_data: `quick:${row.id}` }]);
     }
-    keyboard.push([{ text: '❌ Отменить', callback_data: 'homework_cancel' }]);
+    keyboard.push(...homeworkCancelKeyboard.reply_markup.inline_keyboard);
 
     const quickHint = quickRows.length ? '\n\n_Или выберите быстрый вариант из последних уроков:_' : '';
     await ctx.reply(
@@ -422,11 +406,6 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
           });
           return ctx.scene.leave();
         }
-      }
-
-      if (data.startsWith('hw_date_na:')) {
-        await ctx.answerCbQuery('❌ В этот день нет урока по этому предмету');
-        return;
       }
 
       // Уточнение варианта на дату: hw_variants:YYYY-MM-DD
@@ -769,18 +748,14 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
     }
 
     if (!content || content.length === 0) {
-      await ctx.reply('❌ Текст домашнего задания не может быть пустым. Попробуйте еще раз:', {
-        reply_markup: {
-          inline_keyboard: [[{ text: '❌ Отменить', callback_data: 'homework_cancel' }]]
-        }
-      });
+      await ctx.reply('❌ Текст домашнего задания не может быть пустым. Попробуйте еще раз:', homeworkCancelKeyboard);
       return;
     }
 
     if (pendingMode === 'replace') {
       try {
         // Строка даты из тех же локальных Y-M-D (инвариант с заголовком и расписанием)
-        const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        const dateStr = toISODate(date);
         const res = await replaceHomeworkConditional({
           scheduleId,
           dateStr,
@@ -839,7 +814,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
       await Homework.create({
         userId: ctx.from.id,
         scheduleId: scheduleId,
-        date: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`,
+        date: toISODate(date),
         content: content
       });
       // P3: счётчик добавленных ДЗ (путь «Заменить» — не инкрементит, создания нет)

@@ -78,9 +78,4 @@ function info(...args) {
 function debug(...args) {
   if (shouldLog('debug')) console.log('[debug]', ...args);
 }
-function log(...args) {
-  // legacy alias → info
-  info(...args);
-}
-
-module.exports = { error, warn, info, debug, log, safeError, LEVELS };
+module.exports = { error, warn, info, debug, safeError, LEVELS };

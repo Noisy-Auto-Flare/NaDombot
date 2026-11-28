@@ -67,6 +67,18 @@ function getNextDayOfWeek(date, targetDayOfWeek) {
 }
 
 /**
+ * YYYY-MM-DD по локальным частям даты (без UTC-сдвига).
+ * @param {Date} date
+ * @returns {string}
+ */
+function toISODate(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
  * Форматировать дату для отображения
  */
 function formatDate(date) {
@@ -97,5 +109,6 @@ module.exports = {
   getNextWorkDay,
   getNextDayOfWeek,
   formatDate,
+  toISODate,
   getWeekDates
 };

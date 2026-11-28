@@ -1,6 +1,7 @@
 const logger = require('../utils/logger');
 const { Scenes } = require('telegraf');
 const { getAvailableClasses, getAvailableTracks, getAvailableSubgroups, setUserProfile, getUserProfile } = require('../utils/userProfile');
+const { dismissKeyboard } = require('../utils/navigation');
 const { Class, Track, Subgroup } = require('../models');
 
 const CANCEL_MSG = '❌ Выбор отменен, вы сможете выбрать позже через /profile';
@@ -87,20 +88,6 @@ async function isSelectableSubgroup(subgroupId, classId) {
   } catch (e) {
     logger.error('isSelectableSubgroup', e.message || e);
     return false;
-  }
-}
-
-/**
- * Гашение протухшей клавиатуры исходного сообщения (F9): пустая клавиатура,
- * чтобы старые кнопки больше не срабатывали повторно. Всё в try/catch.
- * @param {object} ctx
- * @returns {Promise<void>}
- */
-async function dismissKeyboard(ctx) {
-  try {
-    await ctx.editMessageReplyMarkup({ inline_keyboard: [] });
-  } catch (_e) {
-    void _e;
   }
 }
 

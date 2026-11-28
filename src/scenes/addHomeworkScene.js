@@ -3,9 +3,11 @@ const { Scenes } = require('telegraf');
 const { Homework } = require('../models');
 const { findNextLesson, getTagContext, resolveNearestFuture } = require('../utils/scheduleUtils');
 const { buildAudienceTag, isSubgroupOnlyChoice, isVisibleWithScope } = require('../utils/audience');
-const { formatDate, getDayName, getNextDayOfWeek } = require('../utils/dateUtils');
+const { formatDate, getDayName, getNextDayOfWeek, toISODate } = require('../utils/dateUtils');
 const { getCalendarDayOfWeek, getMoscowToday } = require('../utils/moscowTime');
 const { isMultiprofileEnabled } = require('../utils/settings');
+const { dismissKeyboard } = require('../utils/navigation');
+const { homeworkCancelKeyboard } = require('../utils/keyboards');
 const scheduleService = require('../services/scheduleService');
 const { getRecentLessonRows, buildQuickPickLabel } = require('../utils/recentLessons');
 const {
@@ -15,20 +17,6 @@ const {
   replaceHomeworkConditional,
   handleChoiceCallback
 } = require('../utils/homeworkWrite');
-
-/**
- * Гашение протухшей клавиатуры исходного сообщения (F9): пустая клавиатура,
- * чтобы старые кнопки больше не срабатывали повторно. Всё в try/catch.
- * @param {object} ctx - Telegraf context
- * @returns {Promise<void>}
- */
-async function dismissKeyboard(ctx) {
-  try {
-    await ctx.editMessageReplyMarkup({ inline_keyboard: [] });
-  } catch (_e) {
-    void _e;
-  }
-}
 
 /**
  * Профиль аудитории для записи (D4): при отсутствии профиля/флага — null (старое поведение).
@@ -170,7 +158,7 @@ async function showVariantPicker(ctx, subjectName, variants) {
       const label = info.teacher || info.name || s.subgroupId || s.subjectName;
       return [{ text: label, callback_data: `hw_pick:${s.id}` }];
     });
-    keyboard.push([{ text: '❌ Отменить', callback_data: 'homework_cancel' }]);
+    keyboard.push(...homeworkCancelKeyboard.reply_markup.inline_keyboard);
     await ctx.reply(`📚 ${subjectName}: у кого именно?`, {
       reply_markup: { inline_keyboard: keyboard }
     });
@@ -182,7 +170,7 @@ async function showVariantPicker(ctx, subjectName, variants) {
     const label = `${tag || s.subjectName} · ${shortDays[s.dayOfWeek] || ''} ${s.lessonNumber} ур.`;
     return [{ text: label, callback_data: `hw_pick:${s.id}` }];
   });
-  keyboard.push([{ text: '❌ Отменить', callback_data: 'homework_cancel' }]);
+  keyboard.push(...homeworkCancelKeyboard.reply_markup.inline_keyboard);
   await ctx.reply(`📚 ${subjectName}: несколько вариантов — выбери:`, {
     reply_markup: { inline_keyboard: keyboard }
   });
@@ -238,7 +226,7 @@ async function proceedWithSchedule(ctx, schedule) {
   ctx.wizard.state.pendingPick = null;
 
   // Строка даты из тех же локальных Y-M-D (инвариант с заголовком и расписанием)
-  const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  const dateStr = toISODate(date);
   let rows;
   try {
     rows = await fetchExistingHomework(effective.id, dateStr, ctx.from && ctx.from.id);
@@ -261,11 +249,7 @@ async function proceedWithSchedule(ctx, schedule) {
         `📅 ${getDayName(dayOfWeek)}, ${formatDate(date)}\n` +
         `📚 ${effective.lessonNumber} урок: ${effective.subjectName}\n\n` +
         `📝 Теперь введите текст домашнего задания:`,
-      {
-        reply_markup: {
-          inline_keyboard: [[{ text: '❌ Отменить', callback_data: 'homework_cancel' }]]
-        }
-      }
+      homeworkCancelKeyboard
     );
     return ctx.wizard.next();
   }
@@ -362,7 +346,7 @@ const addHomeworkScene = new Scenes.WizardScene(
     for (const row of quickRows) {
       keyboard.push([{ text: buildQuickPickLabel(row, quickTagCtx), callback_data: `quick:${row.id}` }]);
     }
-    keyboard.push([{ text: '❌ Отменить', callback_data: 'homework_cancel' }]);
+    keyboard.push(...homeworkCancelKeyboard.reply_markup.inline_keyboard);
 
     const quickHint = quickRows.length ? '\n\n_Или выберите быстрый вариант из последних уроков:_' : '';
     await ctx.reply('📚 Введите название предмета, по которому хотите добавить домашнее задание:' + quickHint, {
@@ -506,18 +490,14 @@ const addHomeworkScene = new Scenes.WizardScene(
     }
 
     if (!content || content.length === 0) {
-      await ctx.reply('❌ Текст домашнего задания не может быть пустым. Попробуйте еще раз:', {
-        reply_markup: {
-          inline_keyboard: [[{ text: '❌ Отменить', callback_data: 'homework_cancel' }]]
-        }
-      });
+      await ctx.reply('❌ Текст домашнего задания не может быть пустым. Попробуйте еще раз:', homeworkCancelKeyboard);
       return; // Остаемся на том же шаге
     }
 
     if (pendingMode === 'replace') {
       try {
         // Строка даты из тех же локальных Y-M-D (инвариант с заголовком и расписанием)
-        const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        const dateStr = toISODate(date);
         const res = await replaceHomeworkConditional({
           scheduleId,
           dateStr,
@@ -577,7 +557,7 @@ const addHomeworkScene = new Scenes.WizardScene(
       await Homework.create({
         userId: ctx.from.id,
         scheduleId: scheduleId,
-        date: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`,
+        date: toISODate(date),
         content: content
       });
       // P3: счётчик добавленных ДЗ (путь «Заменить» — не инкрементит, создания нет)

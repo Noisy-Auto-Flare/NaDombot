@@ -83,16 +83,6 @@ function replyTexts(calls) {
 }
 
 /**
- * Текст последнего reply.
- * @param {object} calls
- * @returns {string}
- */
-function lastReply(calls) {
-  if (!calls.replies.length) return '';
-  return String(calls.replies[calls.replies.length - 1].text);
-}
-
-/**
  * Все callback_data из кнопок всех reply.
  * @param {object} calls
  * @returns {Array<string>}
@@ -111,4 +101,4 @@ function replyButtons(calls) {
   return out;
 }
 
-module.exports = { createMockCtx, replyTexts, lastReply, replyButtons };
+module.exports = { createMockCtx, replyTexts, replyButtons };

@@ -1,6 +1,7 @@
 const { getHomeworkForDate, mergeHomeworkBySchedule, splitMessageChunks } = require('./scheduleUtils');
 // Единственный источник getMoscowToday — moscowTime.js (здесь ре-экспорт для совместимости)
 const { getMoscowToday } = require('./moscowTime');
+const { toISODate } = require('./dateUtils');
 
 /**
  * P3 §13.3 — История ДЗ вместо автоудаления.
@@ -26,18 +27,6 @@ const MONTH_NAMES = [
   'Ноябрь',
   'Декабрь'
 ];
-
-/**
- * YYYY-MM-DD по локальным частям даты.
- * @param {Date} date
- * @returns {string}
- */
-function toISODate(date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
 
 /**
  * DD.MM для компактного вида.

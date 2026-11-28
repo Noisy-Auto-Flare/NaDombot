@@ -1,7 +1,6 @@
 const logger = require('./logger');
 const { Op } = require('sequelize');
 const { Class, Track, Subgroup, UserProfile, User } = require('../models');
-const { isMultiprofileEnabled: _isMultiprofileEnabled } = require('./settings');
 
 /**
  * Получить профиль пользователя.
@@ -188,20 +187,11 @@ async function setUserScope(userId, scope) {
   return getUserProfile(userId);
 }
 
-/**
- * Wrapper для isMultiprofileEnabled из settings.
- * @returns {Promise<boolean>}
- */
-async function isMultiprofileEnabled() {
-  return _isMultiprofileEnabled();
-}
-
 module.exports = {
   getUserProfile,
   setUserProfile,
   setUserScope,
   getAvailableClasses,
   getAvailableTracks,
-  getAvailableSubgroups,
-  isMultiprofileEnabled
+  getAvailableSubgroups
 };
