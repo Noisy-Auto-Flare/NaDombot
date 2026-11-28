@@ -23,7 +23,7 @@ npm test               # jest без сбора покрытия
 npm run test:coverage  # jest + порог 45/38/50/45 (statements/branches/functions/lines)
 ```
 
-Текущее свежее покрытие (all-source): statements 59.67, branches 50.49, functions 66.25, lines 60.23 — порог проходит.
+Текущее свежее покрытие (all-source): statements 59.7, branches 50.55, functions 66.25, lines 60.32 — порог проходит.
 
 Дополнительно: `npm run check-boot` (smoke-check схемы на временной SQLite через `SQLITE_PATH`/`--db`, legacy-repair и строгий контракт `syncDatabase() === true` на обоих прогонах) и `npm run seed:10a` (идемпотентный сид расписания 10а).
 
@@ -55,7 +55,7 @@ docker compose up -d --build
 
 ## Миграция с Postgres (если сервер ещё на Postgres)
 
-Проект переведён на SQLite-only. Если сервер ещё работает на старом `docker-compose.yml` с Postgres, перенесите данные через `backup.json` (11 разделов: `schedules`, `homeworks`, `lessonTimes`, `settings`, `classes`, `tracks`, `subgroups`, `users`, `userProfiles`, `userEvents`, `dataMigrations`; скрипты `scripts/export-db.js` / `scripts/import-db.js` уже в репозитории).
+Проект переведён на SQLite-only. Если сервер ещё работает на старом `docker-compose.yml` с Postgres, перенесите данные через `backup.json` (до 11 разделов: `schedules`, `homeworks`, `lessonTimes`, `settings`, `classes`, `tracks`, `subgroups`, `users`, `userProfiles`, `userEvents` и `dataMigrations` — последний включается только при наличии таблицы-леджера; скрипты `scripts/export-db.js` / `scripts/import-db.js` уже в репозитории).
 
 ### Шаг 1 — Экспорт на старом сервере (до обновления кода)
 
@@ -104,7 +104,7 @@ docker compose exec -T bot node scripts/import-db.js --yes --allow-user-wipe < b
 
 Телеметрия минимизирована: таблица `user_events` хранит только технические события и чистится по ретеншну (60 дней). При этом экспорт `backup.json` может содержать персональные данные (Telegram ID, профили, историю событий) — храните бэкапы приватно, не публикуйте их и удаляйте после переноса.
 
-Логи не содержат SQL и параметров запросов: `logger.safeError(err)` отдаёт только `{ name, code, message }`, маскирует SQL/`SQLITE_`/`parameters`/`stack` в `database error` и обрезает сообщение до 200 символов.
+Логи не содержат SQL и параметров запросов: `logger.safeError(err)` и нормализация аргументов в `logger.error/warn` маскируют Error-объекты и SQL-подобные строки (`SQLITE_`, `SELECT`/`INSERT`/`UPDATE`/`DELETE`, `parameters`, `stack`) в `database error`; `safeError` дополнительно обрезает message до 200 символов. Произвольные строки без этих признаков передаются в лог как есть — ответственность за их содержимое остаётся на вызывающем коде.
 
 ---
 

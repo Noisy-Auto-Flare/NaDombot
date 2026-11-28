@@ -11,7 +11,9 @@
  *
  * Безопасность: error/warn автоматически нормализуют любой Error через
  * safeError() — в лог попадают только name/code/message, без stack, SQL,
- * параметров и путей к БД.
+ * параметров и путей к БД. Строковые аргументы с признаками SQL/диагностики
+ * БД заменяются на 'database error'; остальные строки передаются как есть
+ * (ответственность за их содержимое — на вызывающем коде).
  */
 
 const LEVELS = { error: 0, warn: 1, info: 2, debug: 3 };
@@ -19,7 +21,7 @@ const currentLevel = LEVELS[(process.env.LOG_LEVEL || 'info').toLowerCase()] ?? 
 
 const MAX_MESSAGE_LENGTH = 200;
 // Признаки утечки SQL/хоста/стека в текст ошибки — сообщение заменяем целиком.
-const SENSITIVE_MESSAGE_RE = /(SQLITE_|SELECT |INSERT |UPDATE |DELETE |parameters|stack)/i;
+const SENSITIVE_MESSAGE_RE = /(SQLITE_|SELECT\s|INSERT\s|UPDATE\s|DELETE\s|parameters|stack)/i;
 // Sequelize* / *SQLite* / DatabaseError — имена ошибок БД.
 const DB_ERROR_NAME_RE = /(^Sequelize|sqlite|database)/i;
 
@@ -62,8 +64,17 @@ function isErrorLike(arg) {
   return Boolean(arg && typeof arg === 'object' && typeof arg.message === 'string' && typeof arg.stack === 'string');
 }
 
+/**
+ * Нормализация аргумента лога для error/warn.
+ * Error-подобные → safeError; строки с SQL/диагностикой БД → 'database error';
+ * остальные значения без изменений.
+ * @param {unknown} arg
+ * @returns {unknown}
+ */
 function normalizeArg(arg) {
-  return isErrorLike(arg) ? safeError(arg) : arg;
+  if (isErrorLike(arg)) return safeError(arg);
+  if (typeof arg === 'string' && SENSITIVE_MESSAGE_RE.test(arg)) return 'database error';
+  return arg;
 }
 
 function error(...args) {

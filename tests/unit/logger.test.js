@@ -1,7 +1,8 @@
 /**
  * P0: безопасное логирование ошибок.
  * safeError() отдаёт только name/code/message и маскирует SQL/хост/стек;
- * logger.error/warn нормализуют любой Error-аргумент автоматически.
+ * logger.error/warn нормализуют любой Error-аргумент автоматически,
+ * а SQL-подобные строки заменяют на 'database error'.
  */
 
 'use strict';
@@ -94,8 +95,25 @@ describe('logger.error/warn нормализуют Error', () => {
     expect(output).not.toContain('SECRET');
   });
 
-  test('строковые аргументы остаются как есть', () => {
+  test('строковые аргументы без SQL остаются как есть', () => {
     logger.error('обычный текст');
     expect(errorSpy).toHaveBeenCalledWith('обычный текст');
+  });
+
+  test('logger.error маскирует SQL-подобный строковый аргумент', () => {
+    logger.error('failed:', 'SELECT * FROM users WHERE token=SECRET');
+
+    expect(errorSpy).toHaveBeenCalledWith('failed:', 'database error');
+    const output = errorSpy.mock.calls.flat().join(' ');
+    expect(output).toContain('failed:');
+    expect(output).toContain('database error');
+    expect(output).not.toContain('SELECT');
+    expect(output).not.toContain('SECRET');
+  });
+
+  test('logger.warn маскирует SQLITE_/parameters в строке', () => {
+    logger.warn('warn:', 'SQLITE_CONSTRAINT: parameters [SECRET]');
+    expect(warnSpy).toHaveBeenCalledWith('warn:', 'database error');
+    expect(warnSpy.mock.calls.flat().join(' ')).not.toContain('SECRET');
   });
 });

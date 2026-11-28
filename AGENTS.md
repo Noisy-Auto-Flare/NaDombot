@@ -1,8 +1,8 @@
 # PROJECT KNOWLEDGE BASE
 
 **Generated:** 2026-09-07
-**Commit:** af3401a (fix/audit-p0)
-**Branch:** fix/audit-p0
+**Commit:** see git log
+**Branch:** main
 
 ## OVERVIEW
 
@@ -18,7 +18,7 @@ Telegram bot-diary for homework (school 10a). Node.js 22 LTS + Telegraf 4 + Sequ
 ├── src/services/          # 5 сервисов: scheduleService, LessonTimeService, classService, trackService, subgroupService (DB boundary)
 ├── src/handlers/          # commands.js — all reply/callback handlers
 ├── src/scenes/            # 4 WizardScene: addHomework, addHomeworkOnDate, manageSchedule, selectProfile
-│   └── helpers/           # manageScheduleHelpers — 31 exported handlers/domain helpers (+ parseBellInput, prompts)
+│   └── helpers/           # manageScheduleHelpers — 37 exports: handlers/domain helpers, parseBellInput, prompts
 ├── src/utils/             # pure logic: 24 modules (moscowTime, normalizer, etc.) + colocated tests
 ├── src/middleware/        # 3 файла: isAdmin, lazyOnboarding, userTelemetry
 ├── scripts/               # export-db, import-db, seed-10a-multiprofile (seed-10a-schedule — legacy), check-boot
@@ -126,9 +126,9 @@ docker compose down            # stop (no -v!)
 - Env: `BOT_TOKEN` (required, throws if missing), `ADMIN_ID` (trim + string compare), `SQLITE_PATH` default `/app/data/db.sqlite` or `./data/db.sqlite`, `NODE_ENV` toggles Sequelize logging.
 - `ADMIN_ID` may be string/number; `isAdmin` делает `trim()`, пустой/отсутствующий → false (fail-closed), сравнивает `ctx.from.id.toString()`. Only admin sees `⚙️ Управление расписанием` and `👥 Режим`.
 - **Strict boot contract:** `syncDatabase()` → `true` только при полностью успешном основном пути; `startBot` запускает бота только при `synced === true`, иначе `logger.error` + `process.exit(1)`. `false`/`undefined` — отказ. `check-boot` проверяет оба прогона.
-- `logger.safeError(err)` → только `{name, code, message}`; SQL/`SQLITE_`/`parameters`/`stack` маскируются в `database error`, message обрезается до 200 символов. `logger.error/warn` нормализуют Error-аргументы автоматически.
+- `logger.safeError(err)` → только `{name, code, message}`; SQL/`SQLITE_`/`parameters`/`stack` маскируются в `database error`, message обрезается до 200 символов. `logger.error/warn` нормализуют Error-аргументы автоматически и заменяют SQL-подобные строки на `database error`; произвольные строки без признаков SQL передаются как есть — за них отвечает вызывающий код.
 - Gotcha: `Schedule.sync()` auto-repair recreates table if old `UNIQUE(dayOfWeek)` / `UNIQUE(lessonNumber)` detected; backs up rows deduplicated by `dayOfWeek-lessonNumber`.
 - Gotcha: `lessonResolver` has schedule-aware `firstScheduled`/`lastScheduled` — `before`/`after` boundaries use scheduled lessons, not pure bell range.
 - Gotcha: `Homework` date is `DATEONLY` string `YYYY-MM-DD`; `cleanupOldHomeworks` больше не вызывается на boot (только вручную), на boot чистится `user_events` старше 60 дней.
 - Gotcha: `scripts/seed-10a-schedule.js` — legacy (фильтр tech profile T, 10a); для мультипрофиля используйте `scripts/seed-10a-multiprofile.js` (`npm run seed:10a`).
-- Coverage baseline (fresh all-source, Node 22): statements 59.67, branches 50.49, functions 66.25, lines 60.23; gate 45/38/50/45.
+- Coverage baseline (fresh all-source, Node 22): statements 59.7, branches 50.55, functions 66.25, lines 60.32; gate 45/38/50/45.

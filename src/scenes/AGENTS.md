@@ -13,7 +13,7 @@ Four wizards registered in `src/index.js` via `Scenes.Stage([addHomeworkScene, a
 | ------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Add homework 3-step | `addHomeworkScene.js`                                                | step1 subject → `findNextLesson` → step2 confirm → step3 `Homework.create`                                                                                 |
 | Schedule hub        | `manageScheduleScene.js`                                             | step1 menu, step2 `schedule_*` dispatch, step3 `ctx.wizard.state.action` router                                                                            |
-| 31 handlers         | `helpers/manageScheduleHelpers.js`                                   | add/edit/delete/bells/audience/users + `parseBellInput`, prompts                                                                                           |
+| 37 handlers         | `helpers/manageScheduleHelpers.js`                                   | add/edit/delete/bells/audience/users + `parseBellInput`, prompts                                                                                           |
 | Keyboards           | `../utils/keyboards.js`                                              | `cancelKeyboard`, `backKeyboard`, `backToMenuKeyboard`, `homeworkCancelKeyboard`; admin: `adminMainKeyboard`, `lessonsManageKeyboard`, `adminBackKeyboard` |
 | Validation          | `../utils/scheduleValidator.js`                                      | `parseLessonInput`, `parseRoomInput`                                                                                                                       |
 | Services            | `../services/scheduleService.js`, `../services/LessonTimeService.js` | DB boundary, throw `SLOT_TAKEN`/`NOT_FOUND`                                                                                                                |
@@ -27,7 +27,7 @@ scenes/
 ├── manageScheduleScene.js       # WizardScene('manageSchedule') — 3 steps + action router (~379 LOC)
 ├── selectProfileScene.js        # WizardScene('selectProfile') (~698 LOC)
 └── helpers/
-    └── manageScheduleHelpers.js # 31 handlers/domain helpers, ROOM_PROMPT, parseBellInput (~1178 LOC)
+    └── manageScheduleHelpers.js # 37 exports (handlers/domain helpers, ROOM_PROMPT, parseBellInput) (~1178 LOC)
 ```
 
 ## CONVENTIONS

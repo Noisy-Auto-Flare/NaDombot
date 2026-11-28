@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Экспорт расписания и домашних заданий в JSON (в stdout).
- * Использует ту БД, которая задана в .env (Postgres или SQLite).
+ * Экспорт расписания и домашних заданий (SQLite) в JSON (в stdout).
+ * Использует БД SQLite из .env (SQLITE_PATH).
  *
  * Пример (Docker):
  *   docker compose exec bot node scripts/export-db.js > export.json
