@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main, fix/audit-p0]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Lint, tests and boot check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Formatting check
+        run: npm run format:check
+
+      - name: Tests with coverage gate
+        run: npm run test:coverage -- --runInBand
+
+      # check-boot supports --db and SQLITE_PATH, so it always works on a throwaway
+      # DB in $RUNNER_TEMP. It never touches data/db.sqlite or production volumes.
+      - name: Boot smoke check (temporary SQLite)
+        run: |
+          cp config/audience.example.json config/audience.json
+          node scripts/check-boot.js --db "$RUNNER_TEMP/check-boot.sqlite"
+
+      # Non-blocking pending dependency upgrades: findings stay visible in the log,
+      # but do not gate the branch until the upgrade workstream lands.
+      - name: npm audit (production dependencies, non-blocking)
+        run: npm audit --omit=dev
+        continue-on-error: true
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: coverage/
+          if-no-files-found: ignore
+          retention-days: 7

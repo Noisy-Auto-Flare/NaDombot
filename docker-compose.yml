@@ -7,7 +7,6 @@ services:
     environment:
       BOT_TOKEN: ${BOT_TOKEN}
       ADMIN_ID: ${ADMIN_ID}
-      USE_SQLITE: "true"
       SQLITE_PATH: /app/data/db.sqlite
       NODE_ENV: ${NODE_ENV:-production}
       LOG_LEVEL: ${LOG_LEVEL:-warn}
@@ -24,7 +23,7 @@ services:
       driver: json-file
       options:
         max-size: 10m
-        max-file: "3"
+        max-file: '3'
 
 volumes:
   sqlite_data:

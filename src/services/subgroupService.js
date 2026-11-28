@@ -10,7 +10,12 @@ const Class = require('../models/Class');
  * @returns {Promise<import('sequelize').Model[]>}
  */
 async function findAll() {
-  return Subgroup.findAll({ order: [['subject', 'ASC'], ['id', 'ASC']] });
+  return Subgroup.findAll({
+    order: [
+      ['subject', 'ASC'],
+      ['id', 'ASC']
+    ]
+  });
 }
 
 /**
@@ -117,5 +122,5 @@ module.exports = {
   create,
   remove,
   delete: remove,
-  parseSubgroupInput,
+  parseSubgroupInput
 };

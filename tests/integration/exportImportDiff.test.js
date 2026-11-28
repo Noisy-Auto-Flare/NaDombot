@@ -20,7 +20,18 @@ delete process.env.AUDIENCE_CONFIG_PATH;
 jest.setTimeout(60000);
 
 const { syncDatabase, sequelize } = require('../../src/config/database');
-const { Class, Track, Subgroup, Schedule, Homework, LessonTime, Setting, User, UserProfile, UserEvent } = require('../../src/models');
+const {
+  Class,
+  Track,
+  Subgroup,
+  Schedule,
+  Homework,
+  LessonTime,
+  Setting,
+  User,
+  UserProfile,
+  UserEvent
+} = require('../../src/models');
 
 const D = (iso) => new Date(iso);
 
@@ -38,8 +49,8 @@ function runExport() {
   return JSON.parse(r.stdout);
 }
 
-function runImport(dump) {
-  return spawnSync('node', [path.join(ROOT, 'scripts', 'import-db.js'), '--yes'], {
+function runImport(dump, extraArgs = ['--allow-user-wipe']) {
+  return spawnSync('node', [path.join(ROOT, 'scripts', 'import-db.js'), '--yes', ...extraArgs], {
     cwd: ROOT,
     env: childEnv(),
     input: JSON.stringify(dump),
@@ -101,35 +112,150 @@ beforeAll(async () => {
 
   // Foundation (Class/Track/belova/firfarova) уже засеян syncDatabase — только добивка
   await Class.findOrCreate({ where: { id: '10А' }, defaults: { id: '10А', grade: 10, letter: 'А', enabled: true } });
-  await Track.findOrCreate({ where: { id: 'tech', classId: '10А' }, defaults: { id: 'tech', classId: '10А', name: 'Технологический', isCommon: false } });
-  await Track.findOrCreate({ where: { id: 'soc', classId: '10А' }, defaults: { id: 'soc', classId: '10А', name: 'Социально-экономический', isCommon: false } });
-  await Subgroup.findOrCreate({ where: { id: 'belova' }, defaults: { id: 'belova', division: 'Английский язык', name: 'Белова', teacher: 'Белова И.В.', subject: 'английский', classId: null, active: true } });
-  await Subgroup.findOrCreate({ where: { id: 'firfarova' }, defaults: { id: 'firfarova', division: 'Английский язык', name: 'Фирфарова', teacher: 'Фирфарова Валерия Михайловна', subject: 'английский', classId: null, active: true } });
+  await Track.findOrCreate({
+    where: { id: 'tech', classId: '10А' },
+    defaults: { id: 'tech', classId: '10А', name: 'Технологический', isCommon: false }
+  });
+  await Track.findOrCreate({
+    where: { id: 'soc', classId: '10А' },
+    defaults: { id: 'soc', classId: '10А', name: 'Социально-экономический', isCommon: false }
+  });
+  await Subgroup.findOrCreate({
+    where: { id: 'belova' },
+    defaults: {
+      id: 'belova',
+      division: 'Английский язык',
+      name: 'Белова',
+      teacher: 'Белова И.В.',
+      subject: 'английский',
+      classId: null,
+      active: true
+    }
+  });
+  await Subgroup.findOrCreate({
+    where: { id: 'firfarova' },
+    defaults: {
+      id: 'firfarova',
+      division: 'Английский язык',
+      name: 'Фирфарова',
+      teacher: 'Фирфарова Валерия Михайловна',
+      subject: 'английский',
+      classId: null,
+      active: true
+    }
+  });
   // Доводим foundation-строки до «мигрированного» вида с полными ФИО
-  await Subgroup.update({ division: 'Английский язык', name: 'Белова', teacher: 'Белова Ирина Николаевна' }, { where: { id: 'belova' } });
-  await Subgroup.update({ division: 'Английский язык', name: 'Фирфарова', teacher: 'Фирфарова Валерия Михайловна' }, { where: { id: 'firfarova' } });
-  await Subgroup.create({ id: 'draving', division: 'Черчение/Информатика', name: 'Чертёжная', teacher: null, subject: null, classId: null, active: true });
+  await Subgroup.update(
+    { division: 'Английский язык', name: 'Белова', teacher: 'Белова Ирина Николаевна' },
+    { where: { id: 'belova' } }
+  );
+  await Subgroup.update(
+    { division: 'Английский язык', name: 'Фирфарова', teacher: 'Фирфарова Валерия Михайловна' },
+    { where: { id: 'firfarova' } }
+  );
+  await Subgroup.create({
+    id: 'draving',
+    division: 'Черчение/Информатика',
+    name: 'Чертёжная',
+    teacher: null,
+    subject: null,
+    classId: null,
+    active: true
+  });
 
   // Ортогональные аудитории в одном слоте: Пн-2 tech/soc, Ср-3 belova/firfarova,
   // черчение (draving) + информатика (tech) в одном слоте Чт-4
   const rows = await Schedule.bulkCreate(
     [
-      { dayOfWeek: 0, lessonNumber: 2, subjectName: 'Информатика', room: '1058', classId: '10А', trackId: 'tech', subgroupId: null },
-      { dayOfWeek: 0, lessonNumber: 2, subjectName: 'Обществознание', room: '3021', classId: '10А', trackId: 'soc', subgroupId: null },
-      { dayOfWeek: 2, lessonNumber: 3, subjectName: 'Английский', room: '4005', classId: '10А', trackId: null, subgroupId: 'belova' },
-      { dayOfWeek: 2, lessonNumber: 3, subjectName: 'Английский', room: 'библ', classId: '10А', trackId: null, subgroupId: 'firfarova' },
-      { dayOfWeek: 3, lessonNumber: 4, subjectName: 'Черчение', room: '4010', classId: '10А', trackId: null, subgroupId: 'draving' },
-      { dayOfWeek: 3, lessonNumber: 4, subjectName: 'Информатика', room: '1058', classId: '10А', trackId: 'tech', subgroupId: null }
+      {
+        dayOfWeek: 0,
+        lessonNumber: 2,
+        subjectName: 'Информатика',
+        room: '1058',
+        classId: '10А',
+        trackId: 'tech',
+        subgroupId: null
+      },
+      {
+        dayOfWeek: 0,
+        lessonNumber: 2,
+        subjectName: 'Обществознание',
+        room: '3021',
+        classId: '10А',
+        trackId: 'soc',
+        subgroupId: null
+      },
+      {
+        dayOfWeek: 2,
+        lessonNumber: 3,
+        subjectName: 'Английский',
+        room: '4005',
+        classId: '10А',
+        trackId: null,
+        subgroupId: 'belova'
+      },
+      {
+        dayOfWeek: 2,
+        lessonNumber: 3,
+        subjectName: 'Английский',
+        room: 'библ',
+        classId: '10А',
+        trackId: null,
+        subgroupId: 'firfarova'
+      },
+      {
+        dayOfWeek: 3,
+        lessonNumber: 4,
+        subjectName: 'Черчение',
+        room: '4010',
+        classId: '10А',
+        trackId: null,
+        subgroupId: 'draving'
+      },
+      {
+        dayOfWeek: 3,
+        lessonNumber: 4,
+        subjectName: 'Информатика',
+        room: '1058',
+        classId: '10А',
+        trackId: 'tech',
+        subgroupId: null
+      }
     ],
     { validate: false }
   );
-  await Homework.create({ userId: 1, scheduleId: rows[0].id, date: '2024-10-07', content: 'стр. 12 №3', createdAt: D('2024-10-01T12:00:00.000Z'), updatedAt: D('2024-10-01T12:00:00.000Z') });
-  await LessonTime.findOrCreate({ where: { lessonNumber: 1 }, defaults: { lessonNumber: 1, startTime: '08:30', endTime: '09:15' } });
+  await Homework.create({
+    userId: 1,
+    scheduleId: rows[0].id,
+    date: '2024-10-07',
+    content: 'стр. 12 №3',
+    createdAt: D('2024-10-01T12:00:00.000Z'),
+    updatedAt: D('2024-10-01T12:00:00.000Z')
+  });
+  await LessonTime.findOrCreate({
+    where: { lessonNumber: 1 },
+    defaults: { lessonNumber: 1, startTime: '08:30', endTime: '09:15' }
+  });
   await Setting.create({ key: 'multiprofile_enabled', value: '1' });
   await Setting.create({ key: 'tags_template', value: '{track} · {subgroup}' });
-  await User.create({ userId: 1, firstName: 'Иван', classId: '10А', trackId: 'tech', subgroupId: 'belova', createdAt: D('2024-10-01T12:00:00.000Z'), updatedAt: D('2024-10-01T12:00:00.000Z') });
+  await User.create({
+    userId: 1,
+    firstName: 'Иван',
+    classId: '10А',
+    trackId: 'tech',
+    subgroupId: 'belova',
+    createdAt: D('2024-10-01T12:00:00.000Z'),
+    updatedAt: D('2024-10-01T12:00:00.000Z')
+  });
   await UserProfile.create({ userId: 1, classId: '10А', trackId: 'tech', subgroupId: 'belova', version: 1 });
-  await UserEvent.create({ userId: 1, type: 'command', payload: '/start', meta: { chatType: 'private' }, createdAt: D('2024-10-01T12:00:00.000Z'), updatedAt: D('2024-10-01T12:00:00.000Z') });
+  await UserEvent.create({
+    userId: 1,
+    type: 'command',
+    payload: '/start',
+    meta: { chatType: 'private' },
+    createdAt: D('2024-10-01T12:00:00.000Z'),
+    updatedAt: D('2024-10-01T12:00:00.000Z')
+  });
 });
 
 afterAll(async () => {

@@ -21,6 +21,9 @@ const { isVisibleWithScope, getEffectiveScope } = require('../../src/utils/audie
 const scheduleService = require('../../src/services/scheduleService');
 const { getHomeworkForDate, formatHomeworkMerged, getTagContext } = require('../../src/utils/scheduleUtils');
 const { replaceHomeworkConditional, fetchExistingHomework } = require('../../src/utils/homeworkWrite');
+const { parseCalendarDate } = require('../../src/utils/moscowTime');
+const { proceedWithScheduleDate } = require('../../src/scenes/addHomeworkOnDateScene');
+const { createMockCtx, replyTexts } = require('../e2e/mockCtx');
 
 const MONDAY = new Date(Date.UTC(2026, 9, 5, 12, 0, 0));
 const MONDAY_STR = '2026-10-05';
@@ -200,7 +203,8 @@ describe('P2 запись: optimistic locking замены', () => {
   });
 
   test('stale updatedAt → конфликт (0 affected) + свежие строки', async () => {
-    const rows = await fetchExistingHomework(schedId, DATE2);
+    await setHomeworkVisibility('personal');
+    const rows = await fetchExistingHomework(schedId, DATE2, TECH_ID);
     expect(rows.length).toBe(1);
     const res = await replaceHomeworkConditional({
       scheduleId: schedId,
@@ -208,7 +212,7 @@ describe('P2 запись: optimistic locking замены', () => {
       lastId: rows[0].id,
       seenUpdatedAt: new Date(0),
       content: 'попытка замены',
-      userId: SOC_ID
+      userId: TECH_ID
     });
     expect(res.ok).toBe(false);
     expect(res.conflict).toBe(true);
@@ -216,20 +220,213 @@ describe('P2 запись: optimistic locking замены', () => {
     expect(res.rows[0].content).toBe('вариант 1');
   });
 
-  test('свежий updatedAt → замена ok, upsert не плодит строк', async () => {
-    const rows = await fetchExistingHomework(schedId, DATE2);
-    const res = await replaceHomeworkConditional({
-      scheduleId: schedId,
-      dateStr: DATE2,
-      lastId: rows[0].id,
-      seenUpdatedAt: rows[0].updatedAt,
-      content: 'вариант 2',
-      userId: SOC_ID
-    });
-    expect(res.ok).toBe(true);
-    const after = await fetchExistingHomework(schedId, DATE2);
-    expect(after.length).toBe(1);
-    expect(after[0].content).toBe('вариант 2');
+  test('P0 personal: свежий updatedAt не даёт заменить чужую строку', async () => {
+    await setHomeworkVisibility('personal');
+    try {
+      const rows = await fetchExistingHomework(schedId, DATE2, TECH_ID);
+      const res = await replaceHomeworkConditional({
+        scheduleId: schedId,
+        dateStr: DATE2,
+        lastId: rows[0].id,
+        seenUpdatedAt: rows[0].updatedAt,
+        content: 'чужая замена',
+        userId: SOC_ID
+      });
+      expect(res.ok).toBe(false);
+      expect(res.conflict).toBe(true);
+      // Конфликтные строки — через тот же personal-фильтр: чужих не показываем
+      expect(res.rows).toEqual([]);
+      const after = await fetchExistingHomework(schedId, DATE2, TECH_ID);
+      expect(after.length).toBe(1);
+      expect(after[0].content).toBe('вариант 1');
+      expect(String(after[0].userId)).toBe(String(TECH_ID));
+    } finally {
+      await setHomeworkVisibility('personal');
+    }
+  });
+
+  test('P0 personal: без userId существующие строки не возвращаются', async () => {
+    await setHomeworkVisibility('personal');
+    try {
+      expect(await fetchExistingHomework(schedId, DATE2)).toEqual([]);
+      expect(await fetchExistingHomework(schedId, DATE2, null)).toEqual([]);
+    } finally {
+      await setHomeworkVisibility('personal');
+    }
+  });
+
+  test('P0 personal: замена без userId → конфликт без строк', async () => {
+    await setHomeworkVisibility('personal');
+    try {
+      const rows = await fetchExistingHomework(schedId, DATE2, TECH_ID);
+      const res = await replaceHomeworkConditional({
+        scheduleId: schedId,
+        dateStr: DATE2,
+        lastId: rows[0].id,
+        seenUpdatedAt: rows[0].updatedAt,
+        content: 'анонимная замена',
+        userId: null
+      });
+      expect(res).toEqual({ ok: false, conflict: true, rows: [] });
+      const after = await fetchExistingHomework(schedId, DATE2, TECH_ID);
+      expect(after[0].content).toBe('вариант 1');
+    } finally {
+      await setHomeworkVisibility('personal');
+    }
+  });
+
+  test('P0 personal: add-flow не показывает чужие строки и авторов', async () => {
+    await setHomeworkVisibility('personal');
+    try {
+      const { ctx, calls } = createMockCtx({ userId: SOC_ID, firstName: 'Petr', username: 'petr' });
+      const schedule = { id: schedId, subjectName: 'Математика', lessonNumber: 1, dayOfWeek: 1 };
+      await proceedWithScheduleDate(ctx, schedule, parseCalendarDate(DATE2));
+      const text = replyTexts(calls).join('\n');
+      // Чужая строка (TECH_ID) не показана → сразу просим текст, без автора/текста
+      expect(text).toContain('введите текст домашнего задания');
+      expect(text).not.toContain('уже есть записи');
+      expect(text).not.toContain('вариант 1');
+      expect(text).not.toContain('@ivan');
+      expect(ctx.wizard.state.pendingMode).toBe('add');
+    } finally {
+      await setHomeworkVisibility('personal');
+    }
+  });
+
+  test('P0 shared: замена чужой строки → конфликт, текст и автор не меняются', async () => {
+    await setHomeworkVisibility('shared');
+    try {
+      const rows = await fetchExistingHomework(schedId, DATE2, SOC_ID);
+      expect(rows.length).toBe(1);
+      const res = await replaceHomeworkConditional({
+        scheduleId: schedId,
+        dateStr: DATE2,
+        lastId: rows[0].id,
+        seenUpdatedAt: rows[0].updatedAt,
+        content: 'чужая замена (shared)',
+        userId: SOC_ID
+      });
+      expect(res.ok).toBe(false);
+      expect(res.conflict).toBe(true);
+      // Конфликтный перепоказ — свежие строки (shared видит все)
+      expect(res.rows.length).toBe(1);
+      expect(res.rows[0].content).toBe('вариант 1');
+      const after = await fetchExistingHomework(schedId, DATE2, SOC_ID);
+      expect(after.length).toBe(1);
+      expect(after[0].content).toBe('вариант 1');
+      // Автор исходной строки не переписан на того, кто нажал «Заменить»
+      expect(String(after[0].userId)).toBe(String(TECH_ID));
+    } finally {
+      await setHomeworkVisibility('personal');
+    }
+  });
+
+  test('P0 shared: замена СВОЕЙ строки ok, автор сохраняется', async () => {
+    await setHomeworkVisibility('shared');
+    try {
+      const rows = await fetchExistingHomework(schedId, DATE2, TECH_ID);
+      expect(rows.length).toBe(1);
+      const res = await replaceHomeworkConditional({
+        scheduleId: schedId,
+        dateStr: DATE2,
+        lastId: rows[0].id,
+        seenUpdatedAt: rows[0].updatedAt,
+        content: 'вариант 2 (shared, своя)',
+        userId: TECH_ID
+      });
+      expect(res.ok).toBe(true);
+      const after = await fetchExistingHomework(schedId, DATE2, TECH_ID);
+      expect(after.length).toBe(1);
+      expect(after[0].content).toBe('вариант 2 (shared, своя)');
+      expect(String(after[0].userId)).toBe(String(TECH_ID));
+    } finally {
+      await setHomeworkVisibility('personal');
+    }
+  });
+
+  test('P0 personal: замена СВОЕЙ строки ok, автор сохраняется', async () => {
+    await setHomeworkVisibility('personal');
+    try {
+      const rows = await fetchExistingHomework(schedId, DATE2, TECH_ID);
+      expect(rows.length).toBe(1);
+      const res = await replaceHomeworkConditional({
+        scheduleId: schedId,
+        dateStr: DATE2,
+        lastId: rows[0].id,
+        seenUpdatedAt: rows[0].updatedAt,
+        content: 'вариант 3 (personal, своя)',
+        userId: TECH_ID
+      });
+      expect(res.ok).toBe(true);
+      const after = await fetchExistingHomework(schedId, DATE2, TECH_ID);
+      expect(after.length).toBe(1);
+      expect(after[0].content).toBe('вариант 3 (personal, своя)');
+      expect(String(after[0].userId)).toBe(String(TECH_ID));
+    } finally {
+      await setHomeworkVisibility('personal');
+    }
+  });
+
+  test('P0: ошибка БД при замене пробрасывается и не считается успехом', async () => {
+    const { Homework } = require('../../src/models');
+    const before = await fetchExistingHomework(schedId, DATE2, TECH_ID);
+    const spy = jest.spyOn(Homework, 'update').mockRejectedValueOnce(new Error('db down'));
+    try {
+      await expect(
+        replaceHomeworkConditional({
+          scheduleId: schedId,
+          dateStr: DATE2,
+          lastId: before[0].id,
+          seenUpdatedAt: before[0].updatedAt,
+          content: 'не должно записаться',
+          userId: TECH_ID
+        })
+      ).rejects.toThrow('db down');
+    } finally {
+      spy.mockRestore();
+    }
+    const after = await fetchExistingHomework(schedId, DATE2, TECH_ID);
+    expect(after[0].content).toBe('вариант 3 (personal, своя)');
+  });
+
+  test('P0 on-date: ошибка чтения существующих не превращается в «нет записей»', async () => {
+    const { Homework } = require('../../src/models');
+    const countBefore = await Homework.count();
+    const spy = jest.spyOn(Homework, 'findAll').mockRejectedValueOnce(new Error('read down'));
+    try {
+      const { ctx, calls } = createMockCtx({ userId: TECH_ID, firstName: 'Ivan', username: 'ivan' });
+      const schedule = { id: schedId, subjectName: 'Математика', lessonNumber: 1, dayOfWeek: 1 };
+      await proceedWithScheduleDate(ctx, schedule, parseCalendarDate(DATE2));
+      const text = replyTexts(calls).join('\n');
+      expect(text).toContain('Не удалось проверить существующие записи');
+      expect(text).not.toContain('введите текст домашнего задания');
+      expect(calls.left).toBe(true);
+      expect(ctx.wizard.state.pendingMode).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await Homework.count()).toBe(countBefore);
+  });
+
+  test('P0 addHomework: ошибка чтения существующих не превращается в «нет записей»', async () => {
+    const { Homework } = require('../../src/models');
+    const addHomeworkScene = require('../../src/scenes/addHomeworkScene');
+    const countBefore = await Homework.count();
+    const spy = jest.spyOn(Homework, 'findAll').mockRejectedValueOnce(new Error('read down'));
+    try {
+      const { ctx, calls } = createMockCtx({ userId: TECH_ID, firstName: 'Ivan', username: 'ivan' });
+      // Реальная строка нужна для fail-closed проверки аудитории (classId/trackId).
+      const schedule = await scheduleService.findById(schedId);
+      await addHomeworkScene.proceedWithSchedule(ctx, schedule);
+      const text = replyTexts(calls).join('\n');
+      expect(text).toContain('Не удалось проверить существующие записи');
+      expect(text).not.toContain('введите текст домашнего задания');
+      expect(calls.left).toBe(true);
+      expect(ctx.wizard.state.pendingMode).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await Homework.count()).toBe(countBefore);
   });
 
   test('Setting multiprofile читается (sanity)', async () => {

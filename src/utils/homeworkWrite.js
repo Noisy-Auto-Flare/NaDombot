@@ -2,6 +2,7 @@ const { Homework, User } = require('../models');
 const { getMoscowNow } = require('./moscowTime');
 const { formatDate, getDayName } = require('./dateUtils');
 const { getCalendarDayOfWeek } = require('./moscowTime');
+const { getHomeworkVisibility, HOMEWORK_VISIBILITY_SHARED } = require('./settings');
 
 /**
  * P2 §13 — показ существующего при записи + optimistic locking.
@@ -9,14 +10,23 @@ const { getCalendarDayOfWeek } = require('./moscowTime');
  */
 
 /**
- * Существующие строки домашки по (scheduleId, date) в порядке updatedAt.
+ * Существующие строки домашки по (scheduleId, date) в порядке updatedAt
+ * с учётом режима видимости (P0): personal — только строки пользователя,
+ * shared — все строки. Без userId в personal строк не показываем.
  * @param {number} scheduleId
  * @param {string} dateStr - YYYY-MM-DD
+ * @param {string|number|null} [userId]
  * @returns {Promise<Array>}
  */
-async function fetchExistingHomework(scheduleId, dateStr) {
+async function fetchExistingHomework(scheduleId, dateStr, userId) {
+  const visibility = await getHomeworkVisibility();
+  const where = { scheduleId, date: dateStr };
+  if (visibility !== HOMEWORK_VISIBILITY_SHARED) {
+    if (userId == null) return [];
+    where.userId = userId;
+  }
   return Homework.findAll({
-    where: { scheduleId, date: dateStr },
+    where,
     order: [['updatedAt', 'ASC']]
   });
 }
@@ -91,23 +101,22 @@ function existingHomeworkKeyboard() {
 /**
  * Условная замена последней строки по (scheduleId, date) с проверкой updatedAt
  * (optimistic locking, P2 §13.2). Upsert-замену НЕ делаем.
- * @param {{scheduleId: number, dateStr: string, lastId: number, seenUpdatedAt: Date|string, content: string, userId: number|string}} params
+ * P0: и в personal, и в shared менять можно только СВОЮ строку (userId в WHERE);
+ * в shared авторство сохраняется: пишем только content, userId не переписываем.
+ * Ошибки БД не превращаются в конфликт — пробрасываются вызывающему коду.
+ * @param {{scheduleId: number, dateStr: string, lastId: number, seenUpdatedAt: Date|string, content: string, userId: number|string|null}} params
  * @returns {Promise<{ok: boolean, conflict?: boolean, rows?: Array}>}
  */
 async function replaceHomeworkConditional({ scheduleId, dateStr, lastId, seenUpdatedAt, content, userId }) {
+  if (userId == null) return { ok: false, conflict: true, rows: [] };
   const seen = seenUpdatedAt instanceof Date ? seenUpdatedAt : new Date(seenUpdatedAt);
-  let affected = 0;
-  try {
-    const res = await Homework.update(
-      { content, userId },
-      { where: { id: lastId, scheduleId, date: dateStr, updatedAt: seen } }
-    );
-    affected = Array.isArray(res) ? res[0] : res;
-  } catch (_e) {
-    affected = 0;
-  }
+  // userId обязателен в любом режиме видимости: чужую строку заменять нельзя.
+  const where = { id: lastId, scheduleId, date: dateStr, updatedAt: seen, userId };
+  // Только content: автор строки не меняется даже в shared.
+  const res = await Homework.update({ content }, { where });
+  const affected = Array.isArray(res) ? res[0] : res;
   if (affected > 0) return { ok: true };
-  const rows = await fetchExistingHomework(scheduleId, dateStr);
+  const rows = await fetchExistingHomework(scheduleId, dateStr, userId);
   return { ok: false, conflict: true, rows };
 }
 

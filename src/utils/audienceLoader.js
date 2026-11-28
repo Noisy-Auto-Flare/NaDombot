@@ -290,7 +290,9 @@ async function syncAudienceCatalog(options = {}) {
     if (missingClasses.length) {
       const where = fileClassIds.length ? { id: { [Op.notIn]: fileClassIds } } : {};
       await Class.update({ enabled: false }, { where });
-      logger.info(`✅ audience.json: деактивировано классов (нет в файле): ${missingClasses.length} (${missingClasses.join(',')})`);
+      logger.info(
+        `✅ audience.json: деактивировано классов (нет в файле): ${missingClasses.length} (${missingClasses.join(',')})`
+      );
     }
   } catch (deErr) {
     logger.warn('⚠️ audience.json: деактивация отсутствующих классов пропущена:', deErr.message || deErr);
@@ -326,7 +328,9 @@ async function getTagsConfig() {
     return {
       template: map.get(TAGS_TEMPLATE_KEY) || DEFAULT_TAGS.template,
       showClass: map.has(TAGS_SHOW_CLASS_KEY) ? String(map.get(TAGS_SHOW_CLASS_KEY)) === '1' : DEFAULT_TAGS.showClass,
-      maxSegments: map.has(TAGS_MAX_SEGMENTS_KEY) ? parseInt(map.get(TAGS_MAX_SEGMENTS_KEY), 10) || DEFAULT_TAGS.maxSegments : DEFAULT_TAGS.maxSegments
+      maxSegments: map.has(TAGS_MAX_SEGMENTS_KEY)
+        ? parseInt(map.get(TAGS_MAX_SEGMENTS_KEY), 10) || DEFAULT_TAGS.maxSegments
+        : DEFAULT_TAGS.maxSegments
     };
   } catch (_e) {
     return { ...DEFAULT_TAGS };

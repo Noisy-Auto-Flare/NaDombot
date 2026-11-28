@@ -3,7 +3,7 @@ jest.mock('../../src/models', () => ({
 }));
 
 const { Setting } = require('../../src/models');
-const { getMultiprofileEnabled, isMultiprofileEnabled } = require('../../src/utils/settings');
+const { getMultiprofileEnabled, getMultiprofileState, isMultiprofileEnabled } = require('../../src/utils/settings');
 
 const OLD_ENV = { ...process.env };
 
@@ -52,5 +52,25 @@ describe('multiprofile flag priority: FORCE > Setting > ENV', () => {
     expect(await getMultiprofileEnabled()).toBe(true);
     Setting.findByPk.mockResolvedValue({ value: '0' });
     expect(await getMultiprofileEnabled()).toBe(false);
+  });
+});
+
+describe('getMultiprofileState: fail-closed при ошибке БД', () => {
+  test('ошибка чтения Setting → {enabled:true, ok:false}, флаг true', async () => {
+    Setting.findByPk.mockRejectedValue(new Error('db down'));
+    await expect(getMultiprofileState()).resolves.toEqual({ enabled: true, ok: false });
+    expect(await getMultiprofileEnabled()).toBe(true);
+    expect(await isMultiprofileEnabled()).toBe(true);
+  });
+
+  test('FORCE побеждает даже при ошибке БД → ok:true', async () => {
+    process.env.MULTIPROFILE_FORCE = '0';
+    Setting.findByPk.mockRejectedValue(new Error('db down'));
+    await expect(getMultiprofileState()).resolves.toEqual({ enabled: false, ok: true });
+  });
+
+  test('успешное чтение → ok:true', async () => {
+    Setting.findByPk.mockResolvedValue({ value: '1' });
+    await expect(getMultiprofileState()).resolves.toEqual({ enabled: true, ok: true });
   });
 });

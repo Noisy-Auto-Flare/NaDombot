@@ -55,5 +55,5 @@ function subjectsMatch(a, b) {
 module.exports = {
   normalizeSubject,
   firstToken,
-  subjectsMatch,
+  subjectsMatch
 };

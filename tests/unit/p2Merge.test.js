@@ -71,7 +71,10 @@ describe('P2 merge-рендер', () => {
         mkSchedule({ id: 11, lessonNumber: 2, subjectName: 'Информатика', room: '1058', trackId: 'tech' }),
         mkSchedule({ id: 12, lessonNumber: 2, subjectName: 'Обществознание', room: '3021', trackId: 'soc' })
       ],
-      homeworks: [mkHw(11, 'сделать прогу', '2026-10-04T10:00:00.000Z'), mkHw(12, 'читать §3', '2026-10-04T11:00:00.000Z')]
+      homeworks: [
+        mkHw(11, 'сделать прогу', '2026-10-04T10:00:00.000Z'),
+        mkHw(12, 'читать §3', '2026-10-04T11:00:00.000Z')
+      ]
     };
     const text = formatHomeworkMerged(data, TAG_CTX);
     expect(text).toContain('2. Информатика [Тех]');
@@ -126,7 +129,9 @@ describe('P2 теги audience', () => {
 
   test('кастомный tags.template respected, showClass добавляет класс', () => {
     const custom = { ...TAG_CTX, template: '{subgroup}' };
-    expect(buildAudienceTag({ classId: '10А', trackId: 'tech', subgroupId: 'belova' }, custom, custom)).toBe('[Белова]');
+    expect(buildAudienceTag({ classId: '10А', trackId: 'tech', subgroupId: 'belova' }, custom, custom)).toBe(
+      '[Белова]'
+    );
     const withClass = { ...TAG_CTX, template: '{class} · {track}', showClass: true };
     expect(buildAudienceTag({ classId: '10А', trackId: 'tech', subgroupId: null }, withClass, withClass)).toBe(
       '[10А · Тех]'

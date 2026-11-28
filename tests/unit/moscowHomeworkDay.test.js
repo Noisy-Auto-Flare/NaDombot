@@ -80,9 +80,9 @@ function mockDb() {
       const syms = Object.getOwnPropertySymbols(sid);
       if (syms.length) list = sid[syms[0]];
     } else if (sid != null) list = [sid];
-    return MON_HOMEWORK.filter(
-      (h) => h.date === where.date && (list == null || list.includes(h.scheduleId))
-    ).map((h) => ({ ...h, schedule: ALL.find((s) => s.id === h.scheduleId) }));
+    return MON_HOMEWORK.filter((h) => h.date === where.date && (list == null || list.includes(h.scheduleId))).map(
+      (h) => ({ ...h, schedule: ALL.find((s) => s.id === h.scheduleId) })
+    );
   });
 }
 

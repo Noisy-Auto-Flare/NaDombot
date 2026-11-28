@@ -1,11 +1,4 @@
-const {
-  getDayName,
-  getDayOfWeek,
-  getNextWorkDay,
-  getNextDayOfWeek,
-  formatDate,
-  getWeekDates,
-} = require('./dateUtils');
+const { getDayName, getDayOfWeek, getNextWorkDay, getNextDayOfWeek, formatDate, getWeekDates } = require('./dateUtils');
 
 describe('dateUtils', () => {
   test('getDayName returns Russian names', () => {

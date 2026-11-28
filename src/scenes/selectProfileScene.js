@@ -1,9 +1,19 @@
 const logger = require('../utils/logger');
 const { Scenes } = require('telegraf');
-const { getAvailableClasses, getAvailableTracks, getAvailableSubgroups, setUserProfile, getUserProfile } = require('../utils/userProfile');
-const { Track, Subgroup } = require('../models');
+const {
+  getAvailableClasses,
+  getAvailableTracks,
+  getAvailableSubgroups,
+  setUserProfile,
+  getUserProfile
+} = require('../utils/userProfile');
+const { dismissKeyboard } = require('../utils/navigation');
+const { Class, Track, Subgroup } = require('../models');
 
 const CANCEL_MSG = '❌ Выбор отменен, вы сможете выбрать позже через /profile';
+const CLASS_INVALID_MSG = '❌ Класс не найден или недоступен. Выберите класс из списка.';
+const TRACK_INVALID_MSG = '❌ Профиль не найден для выбранного класса. Выберите профиль из списка.';
+const SUBGROUP_INVALID_MSG = '❌ Подгруппа не найдена или недоступна. Выберите подгруппу из списка.';
 
 const CANCEL_NAV_KEYBOARD = {
   reply_markup: {
@@ -18,16 +28,72 @@ const SCOPE_OWN = 'select_scope:own';
 const SCOPE_ALL = 'select_scope:all';
 
 /**
- * Гашение протухшей клавиатуры исходного сообщения (F9): пустая клавиатура,
- * чтобы старые кнопки больше не срабатывали повторно. Всё в try/catch.
- * @param {object} ctx
- * @returns {Promise<void>}
+ * Явный пропуск/пустое значение callback: null, '-', '' или литерал 'null'.
+ * @param {unknown} value
+ * @returns {boolean}
  */
-async function dismissKeyboard(ctx) {
+function isSkipId(value) {
+  if (value == null) return true;
+  const s = String(value).trim();
+  return s === '' || s === '-' || s === 'null';
+}
+
+/**
+ * Проверка выбранного класса: существует и не отключён.
+ * @param {string} classId
+ * @returns {Promise<boolean>}
+ */
+async function isSelectableClass(classId) {
+  if (isSkipId(classId)) return false;
   try {
-    await ctx.editMessageReplyMarkup({ inline_keyboard: [] });
-  } catch (_e) {
-    void _e;
+    const cls = await Class.findByPk(String(classId).trim());
+    return !!cls && cls.enabled !== false;
+  } catch (e) {
+    logger.error('isSelectableClass', e.message || e);
+    return false;
+  }
+}
+
+/**
+ * Проверка трека: существует именно в выбранном классе.
+ * null/'-'/'skip' — легитимный «без профиля».
+ * @param {string|null} trackId
+ * @param {string} classId
+ * @returns {Promise<boolean>}
+ */
+async function isSelectableTrack(trackId, classId) {
+  if (isSkipId(trackId)) return true;
+  if (isSkipId(classId)) return false;
+  try {
+    const track = await Track.findOne({
+      where: { id: String(trackId).trim(), classId: String(classId).trim() }
+    });
+    return !!track;
+  } catch (e) {
+    logger.error('isSelectableTrack', e.message || e);
+    return false;
+  }
+}
+
+/**
+ * Проверка подгруппы: существует, активна и подходит классу
+ * (classId подгруппы null → для всех классов).
+ * null/'-'/'skip' — легитимный «без подгруппы».
+ * @param {string|null} subgroupId
+ * @param {string|null} classId
+ * @returns {Promise<boolean>}
+ */
+async function isSelectableSubgroup(subgroupId, classId) {
+  if (isSkipId(subgroupId)) return true;
+  try {
+    const subgroup = await Subgroup.findByPk(String(subgroupId).trim());
+    if (!subgroup || subgroup.active === false) return false;
+    if (subgroup.classId == null || String(subgroup.classId).trim() === '') return true;
+    if (isSkipId(classId)) return false;
+    return String(subgroup.classId).trim() === String(classId).trim();
+  } catch (e) {
+    logger.error('isSelectableSubgroup', e.message || e);
+    return false;
   }
 }
 
@@ -69,9 +135,12 @@ function buildScopeForkKeyboard() {
 }
 
 async function showScopeFork(ctx) {
-  await ctx.reply('👥 Что показывать?\n\n📚 «Только своё» — уроки твоего профиля\n👀 «Видеть всё» — весь класс сразу (режим наблюдателя)', {
-    reply_markup: { inline_keyboard: buildScopeForkKeyboard() }
-  });
+  await ctx.reply(
+    '👥 Что показывать?\n\n📚 «Только своё» — уроки твоего профиля\n👀 «Видеть всё» — весь класс сразу (режим наблюдателя)',
+    {
+      reply_markup: { inline_keyboard: buildScopeForkKeyboard() }
+    }
+  );
 }
 
 /**
@@ -109,9 +178,9 @@ async function saveScopeAll(ctx) {
 async function finalizeProfile(ctx, subgroupId) {
   await dismissKeyboard(ctx);
   const { classId, trackId } = ctx.wizard.state;
-  // normalize literal "null"
-  const finalSubgroupId = subgroupId === 'null' ? null : subgroupId;
-  const finalTrackId = trackId === 'null' ? null : trackId || null;
+  // normalize literal "null" / "-" / пустой выбор в null
+  const finalSubgroupId = isSkipId(subgroupId) ? null : subgroupId;
+  const finalTrackId = isSkipId(trackId) ? null : trackId || null;
   // if editMode is track/subgroup and originalProfile exists, keep unchanged fields where needed
   const editMode = ctx.wizard.state.editMode || ctx.scene.state.edit;
   const original = ctx.wizard.state.originalProfile;
@@ -141,7 +210,12 @@ async function finalizeProfile(ctx, subgroupId) {
   const scopeChoice = ctx.wizard.state.scopeChoice;
   const saveScope = scopeChoice || (original && original.scope) || 'own';
   try {
-    await setUserProfile(ctx.from.id, { classId: saveClassId, trackId: saveTrackId, subgroupId: saveSubgroupId, scope: saveScope });
+    await setUserProfile(ctx.from.id, {
+      classId: saveClassId,
+      trackId: saveTrackId,
+      subgroupId: saveSubgroupId,
+      scope: saveScope
+    });
   } catch (e) {
     logger.error('finalizeProfile', e.message || e);
     await ctx.reply('❌ Не удалось сохранить профиль. Попробуйте позже через /profile');
@@ -240,12 +314,19 @@ const selectProfileScene = new Scenes.WizardScene(
       try {
         const prof = await getUserProfile(ctx.from.id);
         if (prof) {
-          ctx.wizard.state.originalProfile = { classId: prof.classId, trackId: prof.trackId, subgroupId: prof.subgroupId, scope: prof.scope };
+          ctx.wizard.state.originalProfile = {
+            classId: prof.classId,
+            trackId: prof.trackId,
+            subgroupId: prof.subgroupId,
+            scope: prof.scope
+          };
           ctx.wizard.state.classId = prof.classId;
           ctx.wizard.state.trackId = prof.trackId;
           ctx.wizard.state.subgroupId = prof.subgroupId;
         }
-      } catch (_e) { void _e; }
+      } catch (_e) {
+        void _e;
+      }
       if (edit === 'class') {
         // show class picker same as normal
         try {
@@ -299,12 +380,19 @@ const selectProfileScene = new Scenes.WizardScene(
           ctx.wizard.state.trackId = null;
           // if track not applicable, finish directly keeping other fields
           try {
-            await setUserProfile(ctx.from.id, { classId: prof.classId, trackId: null, subgroupId: prof.subgroupId, scope: (prof && prof.scope) || 'own' });
+            await setUserProfile(ctx.from.id, {
+              classId: prof.classId,
+              trackId: null,
+              subgroupId: prof.subgroupId,
+              scope: (prof && prof.scope) || 'own'
+            });
             await ctx.reply('✅ Профиль обновлен: ' + prof.classId + ' Общий ' + (prof.subgroupId || 'Без группы'));
             try {
               const { handleStart } = require('../handlers/commands');
               await handleStart(ctx);
-            } catch (_e) { void _e; }
+            } catch (_e) {
+              void _e;
+            }
             return ctx.scene.leave();
           } catch (e) {
             logger.error('edit track no tracks finalize', e.message || e);
@@ -397,8 +485,13 @@ const selectProfileScene = new Scenes.WizardScene(
       }
       if (data.startsWith('select_class:')) {
         await ctx.answerCbQuery().catch(() => {});
+        const classId = data.split(':').slice(1).join(':').trim();
+        // Не доверяем callback_data: класс может быть подделан/удалён/выключен.
+        if (!(await isSelectableClass(classId))) {
+          await ctx.reply(CLASS_INVALID_MSG);
+          return;
+        }
         await dismissKeyboard(ctx);
-        const classId = data.split(':').slice(1).join(':');
         ctx.wizard.state.classId = classId;
         await showForkAndGo(ctx);
         return;
@@ -453,37 +546,54 @@ const selectProfileScene = new Scenes.WizardScene(
       }
       if (data.startsWith('select_track:')) {
         await ctx.answerCbQuery().catch(() => {});
-        await dismissKeyboard(ctx);
-        const trackId = data.split(':').slice(1).join(':');
-        ctx.wizard.state.trackId = trackId;
+        const trackId = data.split(':').slice(1).join(':').trim();
         const editMode = ctx.wizard.state.editMode;
+        const original = ctx.wizard.state.originalProfile;
+        const classIdForValidation = editMode === 'track' && original ? original.classId : ctx.wizard.state.classId;
+        // Не доверяем callback_data: трек должен существовать в выбранном классе.
+        if (!(await isSelectableTrack(trackId, classIdForValidation))) {
+          await ctx.reply(TRACK_INVALID_MSG);
+          return;
+        }
+        await dismissKeyboard(ctx);
+        ctx.wizard.state.trackId = isSkipId(trackId) ? null : trackId;
         // if editMode track — after picking new track we should save directly preserving subgroup
         if (editMode === 'track') {
-          const original = ctx.wizard.state.originalProfile;
-          const finalTrackId = trackId === 'null' ? null : trackId;
+          const finalTrackId = isSkipId(trackId) ? null : trackId;
           const finalClassId = original ? original.classId : ctx.wizard.state.classId;
           const finalSubgroupId = original ? original.subgroupId : null;
           try {
-            await setUserProfile(ctx.from.id, { classId: finalClassId, trackId: finalTrackId, subgroupId: finalSubgroupId, scope: (original && original.scope) || 'own' });
+            await setUserProfile(ctx.from.id, {
+              classId: finalClassId,
+              trackId: finalTrackId,
+              subgroupId: finalSubgroupId,
+              scope: (original && original.scope) || 'own'
+            });
             let trackLabel = finalTrackId || 'Общий';
             if (finalTrackId) {
               try {
                 const t = await Track.findByPk(finalTrackId);
                 trackLabel = t ? t.name : finalTrackId;
-              } catch (_e) { trackLabel = finalTrackId; }
+              } catch (_e) {
+                trackLabel = finalTrackId;
+              }
             }
             let subLabel = finalSubgroupId || 'Без группы';
             if (finalSubgroupId) {
               try {
                 const s = await Subgroup.findByPk(finalSubgroupId);
                 subLabel = s ? s.teacher || s.name || s.id : finalSubgroupId;
-              } catch (_e) { subLabel = finalSubgroupId; }
+              } catch (_e) {
+                subLabel = finalSubgroupId;
+              }
             }
             await ctx.reply(`✅ Профиль обновлен: ${finalClassId} ${trackLabel} ${subLabel}\nТеперь покажу меню`);
             try {
               const { handleStart } = require('../handlers/commands');
               await handleStart(ctx);
-            } catch (_e) { void _e; }
+            } catch (_e) {
+              void _e;
+            }
             return ctx.scene.leave();
           } catch (e) {
             logger.error('edit track finalize', e.message || e);
@@ -506,36 +616,54 @@ const selectProfileScene = new Scenes.WizardScene(
       if (data.startsWith('select_subgroup:')) {
         // это случай когда трек был скипнут и второй шаг уже ждёт подгруппу (grade<10) или edit subgroup direct
         await ctx.answerCbQuery().catch(() => {});
-        await dismissKeyboard(ctx);
-        const subgroupId = data.split(':').slice(1).join(':');
+        const subgroupId = data.split(':').slice(1).join(':').trim();
         // for edit subgroup, finalize with original class/track
         const editMode = ctx.wizard.state.editMode;
+        const original = ctx.wizard.state.originalProfile;
+        const classIdForValidation =
+          (editMode === 'subgroup' || editMode === 'track') && original ? original.classId : ctx.wizard.state.classId;
+        // Не доверяем callback_data: подгруппа должна быть активной и подходить классу.
+        if (!(await isSelectableSubgroup(subgroupId, classIdForValidation))) {
+          await ctx.reply(SUBGROUP_INVALID_MSG);
+          return;
+        }
+        await dismissKeyboard(ctx);
         if (editMode === 'subgroup' || editMode === 'track') {
-          const original = ctx.wizard.state.originalProfile;
           if (editMode === 'subgroup' && original) {
             // directly save
-            const finalSubgroupId = subgroupId === 'null' ? null : subgroupId;
+            const finalSubgroupId = isSkipId(subgroupId) ? null : subgroupId;
             try {
-              await setUserProfile(ctx.from.id, { classId: original.classId, trackId: original.trackId, subgroupId: finalSubgroupId, scope: (original && original.scope) || 'own' });
+              await setUserProfile(ctx.from.id, {
+                classId: original.classId,
+                trackId: original.trackId,
+                subgroupId: finalSubgroupId,
+                scope: (original && original.scope) || 'own'
+              });
               let trackLabel = original.trackId || 'Общий';
               if (original.trackId) {
                 try {
                   const t = await Track.findByPk(original.trackId);
                   trackLabel = t ? t.name : original.trackId;
-                } catch (_e) { trackLabel = original.trackId; }
+                } catch (_e) {
+                  trackLabel = original.trackId;
+                }
               }
               let subLabel = finalSubgroupId || 'Без группы';
               if (finalSubgroupId) {
                 try {
                   const s = await Subgroup.findByPk(finalSubgroupId);
                   subLabel = s ? s.teacher || s.name || s.id : finalSubgroupId;
-                } catch (_e) { subLabel = finalSubgroupId; }
+                } catch (_e) {
+                  subLabel = finalSubgroupId;
+                }
               }
               await ctx.reply(`✅ Профиль обновлен: ${original.classId} ${trackLabel} ${subLabel}\nТеперь покажу меню`);
               try {
                 const { handleStart } = require('../handlers/commands');
                 await handleStart(ctx);
-              } catch (_e) { void _e; }
+              } catch (_e) {
+                void _e;
+              }
               return ctx.scene.leave();
             } catch (e) {
               logger.error('edit subgroup finalize', e.message || e);
@@ -565,8 +693,14 @@ const selectProfileScene = new Scenes.WizardScene(
       }
       if (data.startsWith('select_subgroup:')) {
         await ctx.answerCbQuery().catch(() => {});
+        const subgroupId = data.split(':').slice(1).join(':').trim();
+        const original = ctx.wizard.state.originalProfile;
+        const classIdForValidation = ctx.wizard.state.classId || (original && original.classId);
+        if (!(await isSelectableSubgroup(subgroupId, classIdForValidation))) {
+          await ctx.reply(SUBGROUP_INVALID_MSG);
+          return;
+        }
         await dismissKeyboard(ctx);
-        const subgroupId = data.split(':').slice(1).join(':');
         return finalizeProfile(ctx, subgroupId);
       }
       await ctx.answerCbQuery().catch(() => {});

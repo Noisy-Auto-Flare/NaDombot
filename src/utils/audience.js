@@ -132,8 +132,10 @@ function isVisibleWithScope(schedule, userProfile, multiprofileEnabled) {
   if (!multiprofileEnabled) return true;
   if (userProfile.scope === 'all') {
     const sClass = schedule.classId != null && String(schedule.classId).trim() ? String(schedule.classId).trim() : null;
-    const uClass = userProfile.classId != null && String(userProfile.classId).trim() ? String(userProfile.classId).trim() : null;
-    if (!uClass || !sClass) return true;
+    const uClass =
+      userProfile.classId != null && String(userProfile.classId).trim() ? String(userProfile.classId).trim() : null;
+    // Fail closed: без класса (с любой стороны) урок не считается видимым.
+    if (!uClass || !sClass) return false;
     return sClass === uClass;
   }
   return isVisible(schedule, userProfile);
@@ -202,15 +204,12 @@ function shortSubgroupLabel(subgroupId, subgroupName, teacher) {
 function buildAudienceTag(schedule, lookups = {}, tagsConfig = {}) {
   const template = (tagsConfig && tagsConfig.template) || '{track} · {subgroup}';
   const showClass = !!(tagsConfig && tagsConfig.showClass);
-  const maxSegments = (tagsConfig && Number.isInteger(tagsConfig.maxSegments) && tagsConfig.maxSegments > 0)
-    ? tagsConfig.maxSegments
-    : 4;
+  const maxSegments =
+    tagsConfig && Number.isInteger(tagsConfig.maxSegments) && tagsConfig.maxSegments > 0 ? tagsConfig.maxSegments : 4;
   const trackNames = (lookups && lookups.trackNames) || new Map();
   const subgroupNames = (lookups && lookups.subgroupNames) || new Map();
 
-  const trackSeg = schedule.trackId
-    ? shortTrackLabel(schedule.trackId, trackNames.get(schedule.trackId) || null)
-    : '';
+  const trackSeg = schedule.trackId ? shortTrackLabel(schedule.trackId, trackNames.get(schedule.trackId) || null) : '';
   let subSeg = '';
   if (schedule.subgroupId) {
     const info = subgroupNames.get(schedule.subgroupId) || {};
@@ -222,7 +221,11 @@ function buildAudienceTag(schedule, lookups = {}, tagsConfig = {}) {
     .replace('{track}', trackSeg)
     .replace('{subgroup}', subSeg)
     .replace('{class}', classSeg);
-  const segments = filled.split('·').map((s) => s.trim()).filter((s) => s.length > 0).slice(0, maxSegments);
+  const segments = filled
+    .split('·')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0)
+    .slice(0, maxSegments);
   if (segments.length === 0) return '';
   return `[${segments.join(' · ')}]`;
 }

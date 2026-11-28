@@ -1,8 +1,13 @@
 const {
   getMoscowNow,
+  formatMoscowDateTime,
+  formatMoscowDate,
+  formatMoscowTime,
+  getMoscowToday,
+  parseCalendarDate,
   parseHHMM,
   isTimeBetween,
-  getMoscowDayOfWeek,
+  getMoscowDayOfWeek
 } = require('../../src/utils/moscowTime');
 
 describe('moscowTime', () => {
@@ -110,6 +115,85 @@ describe('moscowTime', () => {
       const dow = getMoscowDayOfWeek();
       expect(dow).toBeGreaterThanOrEqual(0);
       expect(dow).toBeLessThanOrEqual(6);
+    });
+  });
+
+  describe('parseCalendarDate (P0: строгая валидация)', () => {
+    test('валидная дата → локальный полдень', () => {
+      const date = parseCalendarDate('2026-12-01');
+      expect(date.getFullYear()).toBe(2026);
+      expect(date.getMonth()).toBe(11);
+      expect(date.getDate()).toBe(1);
+      expect(date.getHours()).toBe(12);
+      expect(date.getMinutes()).toBe(0);
+      expect(date.getSeconds()).toBe(0);
+      expect(date.getMilliseconds()).toBe(0);
+    });
+
+    test('валидная дата совпадает с getMoscowToday(полдень того дня)', () => {
+      const parsed = parseCalendarDate('2026-12-01');
+      const instant = new Date(2026, 11, 1, 12, 0, 0, 0);
+      const today = getMoscowToday(instant);
+      expect(parsed.getFullYear()).toBe(today.getFullYear());
+      expect(parsed.getMonth()).toBe(today.getMonth());
+      expect(parsed.getDate()).toBe(today.getDate());
+    });
+
+    test.each([
+      '2026-13-99',
+      '2026-00-00',
+      '2026-02-31',
+      '2026-1-1',
+      '2026-04-31',
+      '2026-12-1',
+      '2026-12-01T00:00:00Z',
+      'not-a-date',
+      '',
+      null
+    ])('невалидная дата %p → Invalid calendar date', (value) => {
+      expect(() => parseCalendarDate(value)).toThrow(/Invalid calendar date/);
+    });
+
+    test('29.02 високосного года валиден, невисокосного — нет', () => {
+      expect(() => parseCalendarDate('2024-02-29')).not.toThrow();
+      expect(() => parseCalendarDate('2026-02-29')).toThrow(/Invalid calendar date/);
+    });
+  });
+
+  describe('formatMoscowDateTime / formatMoscowDate / formatMoscowTime', () => {
+    test('московские дата и время для момента', () => {
+      const date = new Date('2024-09-02T09:00:00Z'); // Moscow 12:00
+      expect(formatMoscowDateTime(date)).toBe('2024-09-02 12:00');
+      expect(formatMoscowDate(date)).toBe('2024-09-02');
+      expect(formatMoscowTime(date)).toBe('12:00');
+    });
+
+    test('полночь: дата уже следующая, время 00:30', () => {
+      const date = new Date('2024-09-01T21:30:00Z'); // Moscow 2024-09-02 00:30
+      expect(formatMoscowDateTime(date)).toBe('2024-09-02 00:30');
+      expect(formatMoscowDate(date)).toBe('2024-09-02');
+      expect(formatMoscowTime(date)).toBe('00:30');
+    });
+
+    test('строковый вход обрабатывается как Date', () => {
+      expect(formatMoscowDateTime('2024-09-02T09:00:00Z')).toBe('2024-09-02 12:00');
+      expect(formatMoscowDate('2024-09-02T09:00:00Z')).toBe('2024-09-02');
+      expect(formatMoscowTime('2024-09-02T09:00:00Z')).toBe('12:00');
+    });
+
+    test('пустые значения: те же заглушки, что были в хелперах', () => {
+      expect(formatMoscowDateTime()).toBe('—');
+      expect(formatMoscowDateTime(null)).toBe('—');
+      expect(formatMoscowDate()).toBe('—');
+      expect(formatMoscowDate('')).toBe('—');
+      expect(formatMoscowTime()).toBe('--:--');
+      expect(formatMoscowTime(null)).toBe('--:--');
+    });
+
+    test('невалидная дата возвращает исходное значение', () => {
+      expect(formatMoscowDateTime('not-a-date')).toBe('not-a-date');
+      expect(formatMoscowDate('not-a-date')).toBe('not-a-date');
+      expect(formatMoscowTime('not-a-date')).toBe('not-a-date');
     });
   });
 

@@ -18,9 +18,7 @@ async function getHomeworkVisibility() {
     if (!setting) {
       return HOMEWORK_VISIBILITY_PERSONAL;
     }
-    return setting.value === HOMEWORK_VISIBILITY_SHARED
-      ? HOMEWORK_VISIBILITY_SHARED
-      : HOMEWORK_VISIBILITY_PERSONAL;
+    return setting.value === HOMEWORK_VISIBILITY_SHARED ? HOMEWORK_VISIBILITY_SHARED : HOMEWORK_VISIBILITY_PERSONAL;
   } catch (err) {
     logger.error('Ошибка при получении настройки видимости:', err);
     return HOMEWORK_VISIBILITY_PERSONAL;
@@ -31,9 +29,7 @@ async function getHomeworkVisibility() {
  * Установить режим видимости.
  */
 async function setHomeworkVisibility(mode) {
-  const normalized = mode === HOMEWORK_VISIBILITY_SHARED
-    ? HOMEWORK_VISIBILITY_SHARED
-    : HOMEWORK_VISIBILITY_PERSONAL;
+  const normalized = mode === HOMEWORK_VISIBILITY_SHARED ? HOMEWORK_VISIBILITY_SHARED : HOMEWORK_VISIBILITY_PERSONAL;
 
   try {
     await Setting.upsert({
@@ -53,9 +49,7 @@ async function setHomeworkVisibility(mode) {
  */
 async function toggleHomeworkVisibility() {
   const current = await getHomeworkVisibility();
-  const next = current === HOMEWORK_VISIBILITY_PERSONAL
-    ? HOMEWORK_VISIBILITY_SHARED
-    : HOMEWORK_VISIBILITY_PERSONAL;
+  const next = current === HOMEWORK_VISIBILITY_PERSONAL ? HOMEWORK_VISIBILITY_SHARED : HOMEWORK_VISIBILITY_PERSONAL;
   await setHomeworkVisibility(next);
   return next;
 }
@@ -64,36 +58,43 @@ async function toggleHomeworkVisibility() {
  * Человекочитаемая метка для режима.
  */
 function getHomeworkVisibilityLabel(mode) {
-  const normalized = mode === HOMEWORK_VISIBILITY_SHARED
-    ? HOMEWORK_VISIBILITY_SHARED
-    : HOMEWORK_VISIBILITY_PERSONAL;
+  const normalized = mode === HOMEWORK_VISIBILITY_SHARED ? HOMEWORK_VISIBILITY_SHARED : HOMEWORK_VISIBILITY_PERSONAL;
 
-  return normalized === HOMEWORK_VISIBILITY_SHARED
-    ? 'общий для всех'
-    : 'у каждого свой';
+  return normalized === HOMEWORK_VISIBILITY_SHARED ? 'общий для всех' : 'у каждого свой';
 }
 
 /**
- * Получить флаг multiprofile_enabled (bool).
+ * Получить состояние флага multiprofile_enabled с признаком достоверности.
  * Приоритет (P1, §5 спек): MULTIPROFILE_FORCE (если задан) > Setting в БД >
  * MULTIPROFILE_ENABLED (env, дефолт выключен для обратной совместимости).
- * @returns {Promise<boolean>}
+ * Fail-closed: при ошибке чтения БД возвращаем enabled=true, ok=false —
+ * вызывающий код обязан отказать, а не показывать нефильтрованные данные.
+ * @returns {Promise<{enabled: boolean, ok: boolean}>}
  */
-async function getMultiprofileEnabled() {
+async function getMultiprofileState() {
+  const force = parseEnvBool(process.env.MULTIPROFILE_FORCE);
+  if (force !== null) return { enabled: force, ok: true };
   try {
-    const force = parseEnvBool(process.env.MULTIPROFILE_FORCE);
-    if (force !== null) return force;
     const setting = await Setting.findByPk(MULTIPROFILE_KEY);
     if (setting) {
       const v = String(setting.value).toLowerCase();
-      return v === '1' || v === 'true' || v === 'enabled';
+      return { enabled: v === '1' || v === 'true' || v === 'enabled', ok: true };
     }
     const envDefault = parseEnvBool(process.env.MULTIPROFILE_ENABLED);
-    return envDefault === true;
+    return { enabled: envDefault === true, ok: true };
   } catch (err) {
-    logger.error('Ошибка при получении настройки multiprofile:', err);
-    return false;
+    logger.error('Ошибка при получении настройки multiprofile:', err && err.message ? err.message : String(err));
+    return { enabled: true, ok: false };
   }
+}
+
+/**
+ * Получить флаг multiprofile_enabled (bool). На ошибке чтения — true (fail-closed).
+ * @returns {Promise<boolean>}
+ */
+async function getMultiprofileEnabled() {
+  const state = await getMultiprofileState();
+  return state.enabled;
 }
 
 /**
@@ -145,8 +146,8 @@ module.exports = {
   setHomeworkVisibility,
   toggleHomeworkVisibility,
   getHomeworkVisibilityLabel,
+  getMultiprofileState,
   getMultiprofileEnabled,
   setMultiprofileEnabled,
   isMultiprofileEnabled
 };
-

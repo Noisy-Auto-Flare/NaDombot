@@ -80,9 +80,7 @@ describe('validateCatalog', () => {
   });
 
   test('подгруппа без division/name — ошибка', () => {
-    expect(() =>
-      validateCatalog({ classes: [], subgroups: [{ id: 'x' }], tags: {} })
-    ).toThrow(/division/);
+    expect(() => validateCatalog({ classes: [], subgroups: [{ id: 'x' }], tags: {} })).toThrow(/division/);
   });
 
   test('дубль id подгруппы — ошибка', () => {
@@ -114,7 +112,12 @@ describe('syncAudienceCatalog', () => {
     expect(res.tracks).toBe(2);
     expect(res.subgroups).toBe(2);
     expect(Subgroup.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 'belova', division: 'Английский язык', teacher: 'Белова И.В.', subject: 'английский' })
+      expect.objectContaining({
+        id: 'belova',
+        division: 'Английский язык',
+        teacher: 'Белова И.В.',
+        subject: 'английский'
+      })
     );
     expect(Subgroup.upsert).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'draving', subject: null, teacher: null })

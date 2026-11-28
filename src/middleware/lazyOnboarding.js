@@ -20,7 +20,12 @@ async function lazyOnboarding(ctx, next) {
 
     const data = ctx.callbackQuery?.data || '';
     // не блокировать колбэки сцены выбора профиля
-    if (data.startsWith('select_profile') || data.startsWith('select_class') || data.startsWith('select_track') || data.startsWith('select_subgroup')) {
+    if (
+      data.startsWith('select_profile') ||
+      data.startsWith('select_class') ||
+      data.startsWith('select_track') ||
+      data.startsWith('select_subgroup')
+    ) {
       return next();
     }
     // не блокировать команду /profile и её callback

@@ -14,3 +14,8 @@ docs/
 # Экспорты БД содержат пользовательские данные — не коммитить
 backups/
 backup*.json
+export*.json
+*.sqlite
+*.sqlite3
+*.db
+db.sqlite*

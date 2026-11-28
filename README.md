@@ -5,10 +5,31 @@ Telegram-бот для ведения домашнего задания по ш�
 ## Быстрый старт
 
 1. Скопируйте `.env.example` в `.env` и заполните `BOT_TOKEN`, `ADMIN_ID`.
-2. Запуск: `docker compose up -d --build`
-3. Бот в Telegram: `/start`
+2. Скопируйте каталог аудиторий: `cp config/audience.example.json config/audience.json` (классы, треки, подгруппы; файл в `.gitignore`).
+3. Запуск: `docker compose up -d --build`
+4. Бот в Telegram: `/start`
 
 Данные — в томе `sqlite_data` (файл `/app/data/db.sqlite` внутри контейнера).
+
+## Локальная разработка и проверки
+
+Нужен Node.js 22 LTS (см. `.nvmrc` и `engines` в `package.json`; локально совместим и с Node 24).
+
+```bash
+npm ci                 # чистая установка по package-lock.json
+npm run lint           # eslint src scripts tests
+npm run format:check   # prettier --check . (без записи)
+npm test               # jest без сбора покрытия
+npm run test:coverage  # jest + порог 45/38/50/45 (statements/branches/functions/lines)
+```
+
+Текущее свежее покрытие (all-source): statements 59.7, branches 50.55, functions 66.25, lines 60.32 — порог проходит.
+
+Дополнительно: `npm run check-boot` (smoke-check схемы на временной SQLite через `SQLITE_PATH`/`--db`, legacy-repair и строгий контракт `syncDatabase() === true` на обоих прогонах) и `npm run seed:10a` (идемпотентный сид расписания 10а).
+
+`startBot` запускает бота только если `syncDatabase()` вернул строго `true`; `false`, `undefined` и любое другое значение → ошибка в лог и `process.exit(1)`.
+
+Схема обновляется через `sequelize.sync()` + ручные column/index-миграции в `src/config/database.js`. Одноразовые миграции данных лежат в `scripts/data-migrations/*.js` и применяются через таблицу-леджер `data_migrations` (каждая в транзакции, уже применённые пропускаются).
 
 ## Новые возможности
 
@@ -34,7 +55,7 @@ docker compose up -d --build
 
 ## Миграция с Postgres (если сервер ещё на Postgres)
 
-Проект переведён на SQLite-only. Если сервер ещё работает на старом `docker-compose.yml` с Postgres, перенесите данные через `backup.json` (3 таблицы, скрипты `scripts/export-db.js` / `scripts/import-db.js` уже в репозитории).
+Проект переведён на SQLite-only. Если сервер ещё работает на старом `docker-compose.yml` с Postgres, перенесите данные через `backup.json` (до 11 разделов: `schedules`, `homeworks`, `lessonTimes`, `settings`, `classes`, `tracks`, `subgroups`, `users`, `userProfiles`, `userEvents` и `dataMigrations` — последний включается только при наличии таблицы-леджера; скрипты `scripts/export-db.js` / `scripts/import-db.js` уже в репозитории).
 
 ### Шаг 1 — Экспорт на старом сервере (до обновления кода)
 
@@ -70,10 +91,20 @@ docker volume ls | grep postgres
 ### Шаг 4 — Импорт
 
 ```bash
-docker compose exec -T bot node scripts/import-db.js --yes < backup.json
+docker compose exec -T bot node scripts/import-db.js --yes --allow-user-wipe < backup.json
 ```
 
+Если в дампе есть разделы `users`/`userProfiles`/`userEvents`, импорт заменяет пользовательские данные и требует явного флага `--allow-user-wipe`. Старые 3-табличные дампы (`schedules`/`homeworks` и совместимые с ними) не содержат этих разделов и импортируются без флага.
+
 Без `--yes` скрипт только печатает, что будет импортировано, и не меняет данные. Импорт полностью заменяет расписание и домашние задания в целевой БД.
+
+---
+
+## Приватность и бэкапы
+
+Телеметрия минимизирована: таблица `user_events` хранит только технические события и чистится по ретеншну (60 дней). При этом экспорт `backup.json` может содержать персональные данные (Telegram ID, профили, историю событий) — храните бэкапы приватно, не публикуйте их и удаляйте после переноса.
+
+Логи не содержат SQL и параметров запросов: `logger.safeError(err)` и нормализация аргументов в `logger.error/warn` маскируют Error-объекты и SQL-подобные строки (`SQLITE_`, `SELECT`/`INSERT`/`UPDATE`/`DELETE`, `parameters`, `stack`) в `database error`; `safeError` дополнительно обрезает message до 200 символов. Произвольные строки без этих признаков передаются в лог как есть — ответственность за их содержимое остаётся на вызывающем коде.
 
 ---
 

@@ -58,5 +58,5 @@ module.exports = {
   groupByDay,
   formatWeeklySchedule,
   formatScheduleForEdit,
-  formatBellSchedule,
+  formatBellSchedule
 };

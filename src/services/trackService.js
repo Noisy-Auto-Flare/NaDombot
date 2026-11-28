@@ -10,7 +10,12 @@ const Class = require('../models/Class');
  * @returns {Promise<import('sequelize').Model[]>}
  */
 async function findAll() {
-  return Track.findAll({ order: [['classId', 'ASC'], ['id', 'ASC']] });
+  return Track.findAll({
+    order: [
+      ['classId', 'ASC'],
+      ['id', 'ASC']
+    ]
+  });
 }
 
 /**
@@ -110,5 +115,5 @@ module.exports = {
   create,
   remove,
   delete: remove,
-  parseTrackInput,
+  parseTrackInput
 };

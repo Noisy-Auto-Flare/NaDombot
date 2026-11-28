@@ -17,14 +17,14 @@ function makeBellMap() {
     [4, { start: '11:35', end: '12:20' }],
     [5, { start: '12:40', end: '13:25' }],
     [6, { start: '13:35', end: '14:20' }],
-    [7, { start: '14:30', end: '15:15' }],
+    [7, { start: '14:30', end: '15:15' }]
   ]);
 }
 function mondayRows() {
   return [
     { lessonNumber: 1, subjectName: 'Русский', dayOfWeek: 0, room: '101' },
     { lessonNumber: 2, subjectName: 'Математика', dayOfWeek: 0, room: '304' },
-    { lessonNumber: 3, subjectName: 'Физика', dayOfWeek: 0, room: '205' },
+    { lessonNumber: 3, subjectName: 'Физика', dayOfWeek: 0, room: '205' }
   ];
 }
 describe('integration subjectMatching (a-d)', () => {
@@ -109,7 +109,11 @@ describe('integration Schedule room persistence via service (f) alter:true keeps
   afterAll(async () => {
     // do not close shared sequelize here; keep open for other suites worker isolation
     // clean created schedules
-    try { await sequelize.sync({ force: true }); } catch {}
+    try {
+      await sequelize.sync({ force: true });
+    } catch {
+      /* cleanup best-effort */
+    }
   });
   test('create with room 304 find returns room', async () => {
     const created = await service.create({ dayOfWeek: 0, lessonNumber: 1, subjectName: 'Русский', room: '304' });

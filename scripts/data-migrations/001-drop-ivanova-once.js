@@ -8,9 +8,11 @@ const logger = require('../../src/utils/logger');
 async function up({ sequelize }) {
   // Подгруппа ivanova (было 3 учителя → 2)
   try {
-    const found = await sequelize.query("SELECT id FROM subgroups WHERE id='ivanova'", {
-      type: sequelize.QueryTypes.SELECT
-    }).catch(() => null);
+    const found = await sequelize
+      .query("SELECT id FROM subgroups WHERE id='ivanova'", {
+        type: sequelize.QueryTypes.SELECT
+      })
+      .catch(() => null);
     if (found && found.length) {
       await sequelize.query("DELETE FROM subgroups WHERE id='ivanova'");
       logger.info('✅ Миграция 001: удалена лишняя подгруппа ivanova');
@@ -20,17 +22,24 @@ async function up({ sequelize }) {
   }
   // Расписания с ivanova (FK cleanup: сначала Homework, потом Schedule)
   try {
-    const cols = await sequelize.query("PRAGMA table_info('schedules')", {
-      type: sequelize.QueryTypes.SELECT
-    }).catch(() => []);
+    const cols = await sequelize
+      .query("PRAGMA table_info('schedules')", {
+        type: sequelize.QueryTypes.SELECT
+      })
+      .catch(() => []);
     const hasCol = Array.isArray(cols) && cols.some((c) => c.name === 'subgroupId');
     if (hasCol) {
-      const rows = await sequelize.query("SELECT id FROM schedules WHERE subgroupId='ivanova'", {
-        type: sequelize.QueryTypes.SELECT
-      }).catch(() => []);
+      const rows = await sequelize
+        .query("SELECT id FROM schedules WHERE subgroupId='ivanova'", {
+          type: sequelize.QueryTypes.SELECT
+        })
+        .catch(() => []);
       if (rows && rows.length) {
         const ids = rows.map((r) => r.id);
-        const list = ids.map((v) => Number(v)).filter((v) => Number.isFinite(v)).join(',');
+        const list = ids
+          .map((v) => Number(v))
+          .filter((v) => Number.isFinite(v))
+          .join(',');
         if (list) {
           await sequelize.query(`DELETE FROM homeworks WHERE scheduleId IN (${list})`).catch(() => []);
         }

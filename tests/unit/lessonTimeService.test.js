@@ -1,7 +1,6 @@
 process.env.SQLITE_PATH = ':memory:';
 
 describe('LessonTimeService + validator + formatter (TDD)', () => {
-  let LessonTime;
   let service;
   let validator;
   let formatter;
@@ -11,7 +10,6 @@ describe('LessonTimeService + validator + formatter (TDD)', () => {
   beforeAll(async () => {
     const db = require('../../src/config/database');
     sequelize = db.sequelize;
-    LessonTime = require('../../src/models/LessonTime');
     service = require('../../src/services/LessonTimeService');
     validator = require('../../src/utils/lessonTimeValidator');
     formatter = require('../../src/utils/lessonFormatter');
@@ -108,7 +106,7 @@ describe('LessonTimeService + validator + formatter (TDD)', () => {
 
     const rows = [
       { lessonNumber: 2, startTime: '09:25', endTime: '10:10' },
-      { lessonNumber: 1, startTime: '08:30', endTime: '09:15' },
+      { lessonNumber: 1, startTime: '08:30', endTime: '09:15' }
     ];
     const text = formatter.formatBellSchedule(rows);
     expect(text).toContain('1 урок: 08:30–09:15');
@@ -119,7 +117,7 @@ describe('LessonTimeService + validator + formatter (TDD)', () => {
     // formatBellMap
     const map = new Map([
       [1, { start: '08:30', end: '09:15' }],
-      [2, { start: '09:25', end: '10:10' }],
+      [2, { start: '09:25', end: '10:10' }]
     ]);
     const mapText = formatter.formatBellMap(map);
     expect(mapText).toContain('1 урок: 08:30–09:15');

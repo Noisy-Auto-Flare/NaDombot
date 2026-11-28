@@ -3,7 +3,13 @@
  */
 jest.mock('../models', () => ({
   Schedule: { findAll: jest.fn() },
-  Homework: { findAll: jest.fn() },
+  Homework: { findAll: jest.fn() }
+}));
+
+jest.mock('./settings', () => ({
+  getHomeworkVisibility: jest.fn(),
+  HOMEWORK_VISIBILITY_SHARED: 'shared',
+  isMultiprofileEnabled: jest.fn().mockResolvedValue(false)
 }));
 
 const { Schedule } = require('../models');
@@ -22,7 +28,7 @@ describe('scheduleUtils.findNextLesson', () => {
     Schedule.findAll.mockResolvedValue([
       { subjectName: 'Математика', dayOfWeek: 0, lessonNumber: 1 },
       { subjectName: 'Математика', dayOfWeek: 2, lessonNumber: 2 },
-      { subjectName: 'Математика', dayOfWeek: 4, lessonNumber: 1 },
+      { subjectName: 'Математика', dayOfWeek: 4, lessonNumber: 1 }
     ]);
     // Monday (0) -> next is Wednesday (2)
     const monday = new Date('2024-09-02T00:00:00');
@@ -34,7 +40,7 @@ describe('scheduleUtils.findNextLesson', () => {
   test('wraps to next week when no later day this week', async () => {
     Schedule.findAll.mockResolvedValue([
       { subjectName: 'Физика', dayOfWeek: 0, lessonNumber: 1 },
-      { subjectName: 'Физика', dayOfWeek: 1, lessonNumber: 1 },
+      { subjectName: 'Физика', dayOfWeek: 1, lessonNumber: 1 }
     ]);
     // Friday (4) -> next is Monday (0) next week
     const friday = new Date('2024-09-06T00:00:00');
@@ -50,8 +56,8 @@ describe('scheduleUtils.findNextLesson', () => {
       expect.objectContaining({
         order: [
           ['dayOfWeek', 'ASC'],
-          ['lessonNumber', 'ASC'],
-        ],
+          ['lessonNumber', 'ASC']
+        ]
       })
     );
     // Ensure no where clause — filtering is done in JS via subjectsMatch

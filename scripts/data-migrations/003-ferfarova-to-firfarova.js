@@ -80,7 +80,9 @@ async function up({ sequelize, transaction }) {
         logger.info('✅ Миграция 003: ссылки переведены на firfarova, дубль ferfarova удалён');
       }
       // Бэкфилл полей (идемпотентно, только если строки есть)
-      await exec("UPDATE subgroups SET name='Белова', teacher='Белова Ирина Николаевна' WHERE id='belova'").catch(() => []);
+      await exec("UPDATE subgroups SET name='Белова', teacher='Белова Ирина Николаевна' WHERE id='belova'").catch(
+        () => []
+      );
       await exec(
         "UPDATE subgroups SET name='Фирфарова', teacher='Фирфарова Валерия Михайловна', division='Английский язык' WHERE id='firfarova'"
       ).catch(() => []);

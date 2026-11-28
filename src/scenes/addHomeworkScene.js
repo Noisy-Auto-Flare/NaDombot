@@ -2,9 +2,12 @@ const logger = require('../utils/logger');
 const { Scenes } = require('telegraf');
 const { Homework } = require('../models');
 const { findNextLesson, getTagContext, resolveNearestFuture } = require('../utils/scheduleUtils');
-const { buildAudienceTag, isSubgroupOnlyChoice } = require('../utils/audience');
-const { formatDate, getDayName, getNextDayOfWeek } = require('../utils/dateUtils');
+const { buildAudienceTag, isSubgroupOnlyChoice, isVisibleWithScope } = require('../utils/audience');
+const { formatDate, getDayName, getNextDayOfWeek, toISODate } = require('../utils/dateUtils');
 const { getCalendarDayOfWeek, getMoscowToday } = require('../utils/moscowTime');
+const { isMultiprofileEnabled } = require('../utils/settings');
+const { dismissKeyboard } = require('../utils/navigation');
+const { homeworkCancelKeyboard } = require('../utils/keyboards');
 const scheduleService = require('../services/scheduleService');
 const { getRecentLessonRows, buildQuickPickLabel } = require('../utils/recentLessons');
 const {
@@ -14,20 +17,6 @@ const {
   replaceHomeworkConditional,
   handleChoiceCallback
 } = require('../utils/homeworkWrite');
-
-/**
- * Гашение протухшей клавиатуры исходного сообщения (F9): пустая клавиатура,
- * чтобы старые кнопки больше не срабатывали повторно. Всё в try/catch.
- * @param {object} ctx - Telegraf context
- * @returns {Promise<void>}
- */
-async function dismissKeyboard(ctx) {
-  try {
-    await ctx.editMessageReplyMarkup({ inline_keyboard: [] });
-  } catch (_e) {
-    void _e;
-  }
-}
 
 /**
  * Профиль аудитории для записи (D4): при отсутствии профиля/флага — null (старое поведение).
@@ -46,20 +35,68 @@ async function resolveAudienceProfile(ctx) {
 }
 
 /**
+ * Виден ли урок с учётом уже полученного доступа (P0, fail closed).
+ * Master OFF — видно всё (старое поведение).
+ * @param {object} schedule
+ * @param {{enabled: boolean, profile: object|null}} access
+ * @returns {boolean}
+ */
+function isScheduleVisibleForAccess(schedule, access) {
+  if (!access || !access.enabled) return true;
+  return !!access.profile && isVisibleWithScope(schedule, access.profile, access.enabled);
+}
+
+/**
+ * Доступ к уроку для записи ДЗ (P0): при включённом мультипрофиле урок обязан
+ * быть виден профилю, а без профиля — отказ (fail closed), чтобы поддельный
+ * callback не писал чужой аудитории.
+ * @param {object} ctx - Telegraf context
+ * @param {object} schedule - строка Schedule
+ * @returns {Promise<{ok: boolean, enabled: boolean, profile: object|null}>}
+ */
+async function checkScheduleAccess(ctx, schedule) {
+  // Fail-closed: ошибка чтения флага не должна открывать доступ.
+  let enabled = true;
+  try {
+    enabled = await isMultiprofileEnabled();
+  } catch (_e) {
+    enabled = true;
+  }
+  const profile = enabled ? await resolveAudienceProfile(ctx) : null;
+  const access = { enabled, profile };
+  return { ...access, ok: isScheduleVisibleForAccess(schedule, access) };
+}
+
+/**
+ * Ответ на недоступный/поддельный урок + выход из сцены (P0).
+ * @param {object} ctx
+ * @returns {Promise<void>}
+ */
+async function rejectInaccessibleSchedule(ctx) {
+  await ctx.reply('❌ Урок недоступен. Выберите урок из списка или начните заново.', {
+    reply_markup: {
+      inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+    }
+  });
+  return ctx.scene.leave();
+}
+
+/**
  * Scope-инфо для записи: enabled + scope ('own' дефолт, master OFF ≡ 'all').
  * @param {object} ctx
  * @returns {Promise<{enabled: boolean, scope: string, profile: object|null}>}
  */
 async function getWriteScope(ctx) {
   const profile = await resolveAudienceProfile(ctx);
-  let enabled = false;
+  // Fail-closed: ошибка чтения флага = мультипрофиль включён (никогда не all).
+  let enabled = true;
   try {
     const { isMultiprofileEnabled } = require('../utils/settings');
     enabled = await isMultiprofileEnabled();
   } catch (_e) {
-    enabled = false;
+    enabled = true;
   }
-  const scope = !enabled ? 'all' : (profile && profile.scope === 'all' ? 'all' : 'own');
+  const scope = !enabled ? 'all' : profile && profile.scope === 'all' ? 'all' : 'own';
   return { enabled, scope, profile };
 }
 
@@ -121,7 +158,7 @@ async function showVariantPicker(ctx, subjectName, variants) {
       const label = info.teacher || info.name || s.subgroupId || s.subjectName;
       return [{ text: label, callback_data: `hw_pick:${s.id}` }];
     });
-    keyboard.push([{ text: '❌ Отменить', callback_data: 'homework_cancel' }]);
+    keyboard.push(...homeworkCancelKeyboard.reply_markup.inline_keyboard);
     await ctx.reply(`📚 ${subjectName}: у кого именно?`, {
       reply_markup: { inline_keyboard: keyboard }
     });
@@ -133,7 +170,7 @@ async function showVariantPicker(ctx, subjectName, variants) {
     const label = `${tag || s.subjectName} · ${shortDays[s.dayOfWeek] || ''} ${s.lessonNumber} ур.`;
     return [{ text: label, callback_data: `hw_pick:${s.id}` }];
   });
-  keyboard.push([{ text: '❌ Отменить', callback_data: 'homework_cancel' }]);
+  keyboard.push(...homeworkCancelKeyboard.reply_markup.inline_keyboard);
   await ctx.reply(`📚 ${subjectName}: несколько вариантов — выбери:`, {
     reply_markup: { inline_keyboard: keyboard }
   });
@@ -146,6 +183,12 @@ async function showVariantPicker(ctx, subjectName, variants) {
  * @param {object} schedule
  */
 async function proceedWithSchedule(ctx, schedule) {
+  // P0: поддельный quick/hw_pick не должен уводить запись в чужую аудиторию.
+  // При включённом мультипрофиле без видимого профиля — fail closed, даже если
+  // резолвер ниже не найдёт замену и мы были бы вынуждены упасть на schedule.
+  const access = await checkScheduleAccess(ctx, schedule);
+  if (!access.ok) return rejectInaccessibleSchedule(ctx);
+
   // Tap-путь (quick/hw_pick): дата через time-aware резолвер по предмету
   // нажатой строки — ближайший будущий occurrence среди ВСЕХ совпадений
   // предмета (сегодня, если слот ещё не начался по звонкам, иначе ближайшая
@@ -160,7 +203,7 @@ async function proceedWithSchedule(ctx, schedule) {
     const resolved = await resolveNearestFuture({
       subjectName: schedule.subjectName,
       now: new Date(),
-      profile: await resolveAudienceProfile(ctx),
+      profile: access.profile,
       preferScheduleId: schedule.id
     });
     if (resolved) {
@@ -170,8 +213,12 @@ async function proceedWithSchedule(ctx, schedule) {
   } catch (e) {
     logger.error('resolveNearestFuture fallback', e.message || e);
   }
+  // P0: резолвер не должен вернуть невидимый урок (fail closed).
+  if (!isScheduleVisibleForAccess(effective, access)) {
+    return rejectInaccessibleSchedule(ctx);
+  }
   if (!date) {
-    date = nextDateForSchedule(schedule);
+    date = nextDateForSchedule(effective);
   }
   ctx.wizard.state.scheduleId = effective.id;
   ctx.wizard.state.date = date;
@@ -179,13 +226,19 @@ async function proceedWithSchedule(ctx, schedule) {
   ctx.wizard.state.pendingPick = null;
 
   // Строка даты из тех же локальных Y-M-D (инвариант с заголовком и расписанием)
-  const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-  let rows = [];
+  const dateStr = toISODate(date);
+  let rows;
   try {
-    rows = await fetchExistingHomework(effective.id, dateStr);
+    rows = await fetchExistingHomework(effective.id, dateStr, ctx.from && ctx.from.id);
   } catch (e) {
+    // Ошибка чтения — не «нет записей»: не показываем ложное «можно писать».
     logger.error('fetchExistingHomework', e.message || e);
-    rows = [];
+    await ctx.reply('❌ Не удалось проверить существующие записи. Попробуйте позже.', {
+      reply_markup: {
+        inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+      }
+    });
+    return ctx.scene.leave();
   }
   if (!rows || rows.length === 0) {
     ctx.wizard.state.pendingMode = 'add';
@@ -196,11 +249,7 @@ async function proceedWithSchedule(ctx, schedule) {
         `📅 ${getDayName(dayOfWeek)}, ${formatDate(date)}\n` +
         `📚 ${effective.lessonNumber} урок: ${effective.subjectName}\n\n` +
         `📝 Теперь введите текст домашнего задания:`,
-      {
-        reply_markup: {
-          inline_keyboard: [[{ text: '❌ Отменить', callback_data: 'homework_cancel' }]]
-        }
-      }
+      homeworkCancelKeyboard
     );
     return ctx.wizard.next();
   }
@@ -297,7 +346,7 @@ const addHomeworkScene = new Scenes.WizardScene(
     for (const row of quickRows) {
       keyboard.push([{ text: buildQuickPickLabel(row, quickTagCtx), callback_data: `quick:${row.id}` }]);
     }
-    keyboard.push([{ text: '❌ Отменить', callback_data: 'homework_cancel' }]);
+    keyboard.push(...homeworkCancelKeyboard.reply_markup.inline_keyboard);
 
     const quickHint = quickRows.length ? '\n\n_Или выберите быстрый вариант из последних уроков:_' : '';
     await ctx.reply('📚 Введите название предмета, по которому хотите добавить домашнее задание:' + quickHint, {
@@ -336,6 +385,10 @@ const addHomeworkScene = new Scenes.WizardScene(
 
       if (data.startsWith('quick:')) {
         const id = Number(data.split(':')[1]);
+        if (!Number.isInteger(id) || id <= 0) {
+          await ctx.answerCbQuery('❌ Урок не найден').catch(() => {});
+          return;
+        }
         let row;
         try {
           row = await scheduleService.findById(id);
@@ -344,7 +397,13 @@ const addHomeworkScene = new Scenes.WizardScene(
           row = null;
         }
         if (!row) {
-          await ctx.answerCbQuery('❌ Урок не найден');
+          await ctx.answerCbQuery('❌ Урок не найден').catch(() => {});
+          return;
+        }
+        // P0: поддельный quick-id не должен открывать чужой урок
+        const access = await checkScheduleAccess(ctx, row);
+        if (!access.ok) {
+          await ctx.answerCbQuery('❌ Урок недоступен').catch(() => {});
           return;
         }
         await ctx.answerCbQuery();
@@ -431,18 +490,14 @@ const addHomeworkScene = new Scenes.WizardScene(
     }
 
     if (!content || content.length === 0) {
-      await ctx.reply('❌ Текст домашнего задания не может быть пустым. Попробуйте еще раз:', {
-        reply_markup: {
-          inline_keyboard: [[{ text: '❌ Отменить', callback_data: 'homework_cancel' }]]
-        }
-      });
+      await ctx.reply('❌ Текст домашнего задания не может быть пустым. Попробуйте еще раз:', homeworkCancelKeyboard);
       return; // Остаемся на том же шаге
     }
 
     if (pendingMode === 'replace') {
       try {
         // Строка даты из тех же локальных Y-M-D (инвариант с заголовком и расписанием)
-        const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+        const dateStr = toISODate(date);
         const res = await replaceHomeworkConditional({
           scheduleId,
           dateStr,
@@ -453,7 +508,7 @@ const addHomeworkScene = new Scenes.WizardScene(
         });
         if (res.ok) {
           // date — календарная: день её собственных Y-M-D
-    const dayOfWeek = getCalendarDayOfWeek(date);
+          const dayOfWeek = getCalendarDayOfWeek(date);
           await ctx.reply(
             `✅ Домашнее задание заменено!\n\n` +
               `📅 ${getDayName(dayOfWeek)}, ${formatDate(date)}\n` +
@@ -502,7 +557,7 @@ const addHomeworkScene = new Scenes.WizardScene(
       await Homework.create({
         userId: ctx.from.id,
         scheduleId: scheduleId,
-        date: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`,
+        date: toISODate(date),
         content: content
       });
       // P3: счётчик добавленных ДЗ (путь «Заменить» — не инкрементит, создания нет)
@@ -514,7 +569,7 @@ const addHomeworkScene = new Scenes.WizardScene(
       }
 
       // date — календарная: день её собственных Y-M-D
-    const dayOfWeek = getCalendarDayOfWeek(date);
+      const dayOfWeek = getCalendarDayOfWeek(date);
       await ctx.reply(
         `✅ Домашнее задание успешно добавлено!\n\n` +
           `📅 ${getDayName(dayOfWeek)}, ${formatDate(date)}\n` +
@@ -542,3 +597,5 @@ const addHomeworkScene = new Scenes.WizardScene(
 module.exports = addHomeworkScene;
 module.exports.showVariantPicker = showVariantPicker;
 module.exports.dismissKeyboard = dismissKeyboard;
+module.exports.proceedWithSchedule = proceedWithSchedule;
+module.exports.checkScheduleAccess = checkScheduleAccess;

@@ -54,11 +54,7 @@ const UserProfile = sequelize.define(
   {
     tableName: 'user_profiles',
     timestamps: true,
-    indexes: [
-      { fields: ['classId'] },
-      { fields: ['trackId'] },
-      { fields: ['subgroupId'] }
-    ]
+    indexes: [{ fields: ['classId'] }, { fields: ['trackId'] }, { fields: ['subgroupId'] }]
   }
 );
 

@@ -15,6 +15,17 @@ const { buildAudienceTag } = require('./audience');
  * @returns {Promise<Array>} массив Schedule (до limit штук)
  */
 async function getRecentLessonRows({ limit = 4, now = new Date(), profile = null } = {}) {
+  // Fail-closed: ошибка чтения флага трактуется как «мультипрофиль включён».
+  let enabled = true;
+  try {
+    const { isMultiprofileEnabled } = require('./settings');
+    enabled = await isMultiprofileEnabled();
+  } catch (_e) {
+    enabled = true;
+  }
+  // Без профиля/класса при включённом мультипрофиле быстрых кнопок нет.
+  if (enabled && (!profile || !profile.classId)) return [];
+
   const nowMoscow = getMoscowNow(now);
   const nowMinutes = parseHHMM(nowMoscow.hhmm);
 
@@ -29,21 +40,13 @@ async function getRecentLessonRows({ limit = 4, now = new Date(), profile = null
 
   // F10: фильтр по аудитории (только при профиле + включённом флаге)
   let visibleRows = todayRows;
-  if (profile && profile.classId) {
-    let enabled = false;
+  if (enabled) {
     try {
-      const { isMultiprofileEnabled } = require('./settings');
-      enabled = await isMultiprofileEnabled();
+      const { isVisibleWithScope } = require('./audience');
+      visibleRows = todayRows.filter((r) => isVisibleWithScope(r, profile, enabled));
     } catch (_e) {
-      enabled = false;
-    }
-    if (enabled) {
-      try {
-        const { isVisibleWithScope } = require('./audience');
-        visibleRows = todayRows.filter((r) => isVisibleWithScope(r, profile, enabled));
-      } catch (_e) {
-        visibleRows = todayRows;
-      }
+      // Ошибка фильтра — не отдаём нефильтрованные строки (fail closed).
+      return [];
     }
   }
 

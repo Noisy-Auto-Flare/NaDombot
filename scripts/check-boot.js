@@ -12,22 +12,29 @@
  *     AND name NOT LIKE 'sqlite_%' ORDER BY name
  *   + COUNT(*) по каждой таблице.
  *
+ * Контракт sync: оба прогона syncDatabase() обязаны вернуть строго true.
+ * false/undefined — FAIL (запуск бота при таком результате запрещён).
+ *
  * Использование:
- *   node scripts/check-boot.js [--db PATH] [--dump FILE]
+ *   node scripts/check-boot.js [--db PATH] [--dump FILE] [--no-legacy-repair]
  *   SQLITE_PATH env тоже поддерживается (--db приоритетнее).
  * Выход: 0 — все проверки зелёные, 1 — есть красные.
  */
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
+const { spawnSync } = require('child_process');
 const logger = require('../src/utils/logger');
 
 function parseArgs(argv) {
-  const out = { db: null, dump: null };
+  const out = { db: null, dump: null, legacyRepair: true };
   for (let i = 2; i < argv.length; i++) {
     if (argv[i] === '--db' && argv[i + 1]) {
       out.db = argv[++i];
     } else if (argv[i] === '--dump' && argv[i + 1]) {
       out.dump = argv[++i];
+    } else if (argv[i] === '--no-legacy-repair') {
+      out.legacyRepair = false;
     } else if (argv[i] === '--help' || argv[i] === '-h') {
       out.help = true;
     }
@@ -52,7 +59,7 @@ const EXPECTED_TABLES = [
 async function main() {
   const args = parseArgs(process.argv);
   if (args.help) {
-    logger.info('Usage: node scripts/check-boot.js [--db PATH] [--dump FILE]');
+    logger.info('Usage: node scripts/check-boot.js [--db PATH] [--dump FILE] [--no-legacy-repair]');
     process.exit(0);
   }
   if (args.db) {
@@ -97,8 +104,9 @@ async function main() {
     console.log = capture;
     console.warn = capture;
     console.error = capture;
+    let synced;
     try {
-      await syncDatabase();
+      synced = await syncDatabase();
     } finally {
       console.log = origLog;
       console.warn = origWarn;
@@ -113,7 +121,20 @@ async function main() {
       origLog(blob);
       origLog(`--- end sync log (${tag}) ---`);
     }
-    return { blob, crossCount, noTableCount };
+    return { blob, crossCount, noTableCount, synced };
+  }
+
+  /**
+   * Проверка строгого контракта syncDatabase() === true.
+   * @param {string} tag - метка прогона
+   * @param {unknown} synced - фактический результат
+   */
+  function assertSynced(tag, synced) {
+    if (synced === true) {
+      ok(`syncDatabase() === true (${tag})`);
+    } else {
+      fail(`syncDatabase() === true (${tag})`, `получено ${String(synced)} (${typeof synced})`);
+    }
   }
 
   async function getCounts() {
@@ -153,8 +174,85 @@ async function main() {
     return lines.join('\n') + '\n';
   }
 
+  /**
+   * Legacy-repair сценарий: БД со старыми одиночными UNIQUE(dayOfWeek)/(lessonNumber)
+   * чинится отдельным процессом (свежий module state + свой SQLITE_PATH).
+   * Проверяем: строгий true, сохранность строк, отсутствие одиночных UNIQUE,
+   * наличие нормализованного уникального индекса аудитории.
+   * @returns {Promise<{ok: boolean, detail: string}>}
+   */
+  async function runLegacyRepairCase() {
+    const { Sequelize: SequelizeCtor, QueryTypes: QT } = require('sequelize');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'check-boot-legacy-'));
+    const legacyPath = path.join(tmpDir, 'legacy.db');
+    let fixture = null;
+    let check = null;
+    try {
+      fixture = new SequelizeCtor({ dialect: 'sqlite', storage: legacyPath, logging: false });
+      await fixture.query(
+        'CREATE TABLE schedules (' +
+          'id INTEGER PRIMARY KEY AUTOINCREMENT, ' +
+          'dayOfWeek INTEGER NOT NULL, lessonNumber INTEGER NOT NULL, ' +
+          'subjectName VARCHAR(100) NOT NULL, room VARCHAR(20), ' +
+          'createdAt DATETIME NOT NULL, updatedAt DATETIME NOT NULL, ' +
+          'UNIQUE (dayOfWeek), UNIQUE (lessonNumber))'
+      );
+      const nowIso = new Date().toISOString();
+      await fixture.query(
+        'INSERT INTO schedules (dayOfWeek, lessonNumber, subjectName, room, createdAt, updatedAt) ' +
+          'VALUES (?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?)',
+        { replacements: [0, 1, 'Математика', '304', nowIso, nowIso, 1, 2, 'Физика', null, nowIso, nowIso] }
+      );
+      await fixture.close();
+      fixture = null;
+
+      const script =
+        "require('./src/config/database').syncDatabase()" +
+        '.then((r) => process.exit(r === true ? 0 : 1))' +
+        '.catch(() => process.exit(1));';
+      const child = spawnSync(process.execPath, ['-e', script], {
+        cwd: path.join(__dirname, '..'),
+        env: { ...process.env, SQLITE_PATH: legacyPath, NODE_ENV: 'test' },
+        encoding: 'utf8',
+        timeout: 120000
+      });
+      if (child.status !== 0) {
+        const tail = `${child.stderr || ''}${child.stdout || ''}`.trim().slice(-300);
+        return { ok: false, detail: `strict sync exit=${String(child.status)}; ${tail}` };
+      }
+
+      check = new SequelizeCtor({ dialect: 'sqlite', storage: legacyPath, logging: false });
+      const problems = [];
+      const indexes = await check.query("PRAGMA index_list('schedules')", { type: QT.SELECT });
+      for (const idx of indexes) {
+        if (!idx.unique) continue;
+        const quoted = String(idx.name).replace(/'/g, "''");
+        const cols = await check.query(`PRAGMA index_info('${quoted}')`, { type: QT.SELECT });
+        if (cols.length === 1 && (cols[0].name === 'dayOfWeek' || cols[0].name === 'lessonNumber')) {
+          problems.push(`legacy UNIQUE всё ещё есть: ${idx.name}`);
+        }
+      }
+      const norm = indexes.find((r) => r.name === 'unique_lesson_per_audience_norm');
+      if (!norm) problems.push('нет unique_lesson_per_audience_norm');
+      else if (!norm.unique) problems.push('unique_lesson_per_audience_norm не UNIQUE');
+      const rows = await check.query('SELECT subjectName FROM schedules ORDER BY id', { type: QT.SELECT });
+      const subjects = rows.map((r) => r.subjectName);
+      if (subjects.length !== 2 || !subjects.includes('Математика') || !subjects.includes('Физика')) {
+        problems.push(`строки не сохранены: ${JSON.stringify(subjects)}`);
+      }
+      const fkRows = await check.query('PRAGMA foreign_key_check', { type: QT.SELECT });
+      if (fkRows.length !== 0) problems.push(`foreign_key_check=${fkRows.length}`);
+      return { ok: problems.length === 0, detail: problems.join('; ') };
+    } finally {
+      if (fixture) await fixture.close().catch(() => {});
+      if (check) await check.close().catch(() => {});
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  }
+
   // --- 1. Первый sync ---
   const run1 = await runSyncCapture('run1');
+  assertSynced('run1', run1.synced);
   if (run1.crossCount === 0) ok(`grep -c '❌' == 0 (run1)`);
   else fail(`grep -c '❌' == 0 (run1)`, `found ${run1.crossCount}`);
   if (run1.noTableCount === 0) ok(`grep -c 'no such table' == 0 (run1)`);
@@ -164,10 +262,9 @@ async function main() {
   const { QueryTypes } = require('sequelize');
   let existingTables = [];
   try {
-    const rows = await sequelize.query(
-      "SELECT name FROM sqlite_master WHERE type='table'",
-      { type: QueryTypes.SELECT }
-    );
+    const rows = await sequelize.query("SELECT name FROM sqlite_master WHERE type='table'", {
+      type: QueryTypes.SELECT
+    });
     existingTables = rows.map((r) => r.name);
   } catch (e) {
     fail('список таблиц', e.message);
@@ -200,12 +297,30 @@ async function main() {
     fail('проверка индексов homeworks', e.message);
   }
 
+  // --- 3b. Индексы аудитории и ретеншна user_events ---
+  try {
+    const schedIdx = await sequelize.query("PRAGMA index_list('schedules')", { type: QueryTypes.SELECT });
+    const norm = schedIdx.find((r) => r.name === 'unique_lesson_per_audience_norm');
+    if (!norm) fail('unique_lesson_per_audience_norm существует', 'не найден');
+    else if (!norm.unique) fail('unique_lesson_per_audience_norm UNIQUE', 'индекс не UNIQUE');
+    else ok('unique_lesson_per_audience_norm UNIQUE');
+  } catch (e) {
+    fail('unique_lesson_per_audience_norm существует', e.message);
+  }
+  try {
+    const evIdx = await sequelize.query("PRAGMA index_list('user_events')", { type: QueryTypes.SELECT });
+    const created = evIdx.find((r) => r.name === 'idx_user_events_created');
+    if (created) ok('idx_user_events_created существует');
+    else fail('idx_user_events_created существует', 'не найден');
+  } catch (e) {
+    fail('idx_user_events_created существует', e.message);
+  }
+
   // --- 4. schema_version ---
   try {
-    const sv = await sequelize.query(
-      "SELECT value FROM settings WHERE key='schema_version'",
-      { type: QueryTypes.SELECT }
-    );
+    const sv = await sequelize.query("SELECT value FROM settings WHERE key='schema_version'", {
+      type: QueryTypes.SELECT
+    });
     const { SCHEMA_VERSION: EXPECTED_SCHEMA_VERSION } = require('../src/config/database');
     if (sv[0] && sv[0].value === EXPECTED_SCHEMA_VERSION) ok(`schema_version='${EXPECTED_SCHEMA_VERSION}'`);
     else fail(`schema_version='${EXPECTED_SCHEMA_VERSION}'`, sv[0] ? `value=${sv[0].value}` : 'строки нет');
@@ -235,6 +350,7 @@ async function main() {
   const countsBefore = await getCounts();
   const run2 = await runSyncCapture('run2');
   const countsAfter = await getCounts();
+  assertSynced('run2', run2.synced);
   if (run2.crossCount === 0) ok(`grep -c '❌' == 0 (run2)`);
   else fail(`grep -c '❌' == 0 (run2)`, `found ${run2.crossCount}`);
   if (run2.noTableCount === 0) ok(`grep -c 'no such table' == 0 (run2)`);
@@ -256,6 +372,15 @@ async function main() {
     origLog(dump.trimEnd());
     origLog('--- end canonical dump ---');
     ok('канонический дамп выведен в stdout (diff: сравнить два файла вручную)');
+  }
+
+  // --- 8. Legacy-repair: старые одиночные UNIQUE чинятся, строки сохраняются ---
+  if (args.legacyRepair) {
+    const legacy = await runLegacyRepairCase();
+    if (legacy.ok) ok('legacy-repair: одиночные UNIQUE сняты, строки сохранены, norm-индекс на месте');
+    else fail('legacy-repair: одиночные UNIQUE сняты, строки сохранены, norm-индекс на месте', legacy.detail);
+  } else {
+    origLog('legacy-repair: пропущен (--no-legacy-repair)');
   }
 
   try {

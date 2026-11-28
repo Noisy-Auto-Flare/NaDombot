@@ -13,8 +13,11 @@ README.md
 data/
 backups/
 backup*.json
+export*.json
 *.sqlite
 *.sqlite3
+*.db
+db.sqlite*
 docs/
 config/audience.json
 coverage/

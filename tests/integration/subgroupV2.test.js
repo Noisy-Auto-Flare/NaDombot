@@ -42,9 +42,7 @@ describe('Subgroup v2 (P1 item 1)', () => {
   });
 
   test('пустой subject отклоняется валидацией', async () => {
-    await expect(
-      Subgroup.create({ id: 'bad1', division: 'D', name: 'N', subject: '' })
-    ).rejects.toThrow();
+    await expect(Subgroup.create({ id: 'bad1', division: 'D', name: 'N', subject: '' })).rejects.toThrow();
   });
 
   test('без division не создаётся', async () => {

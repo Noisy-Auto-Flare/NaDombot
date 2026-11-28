@@ -117,12 +117,35 @@ describe('F10: quick-pick фильтрует чужую аудиторию', () 
 
   beforeAll(async () => {
     const dow = getMoscowDayOfWeek(new Date());
-    await Schedule.create({ dayOfWeek: dow, lessonNumber: 1, subjectName: 'Алгебра', classId: '10А', trackId: null, subgroupId: null });
-    await Schedule.create({ dayOfWeek: dow, lessonNumber: 2, subjectName: 'Английский', room: '4005', classId: '10А', trackId: null, subgroupId: 'belova' });
-    await Schedule.create({ dayOfWeek: dow, lessonNumber: 3, subjectName: 'Английский', room: 'библ', classId: '10А', trackId: null, subgroupId: 'firfarova' });
+    await Schedule.create({
+      dayOfWeek: dow,
+      lessonNumber: 1,
+      subjectName: 'Алгебра',
+      classId: '10А',
+      trackId: null,
+      subgroupId: null
+    });
+    await Schedule.create({
+      dayOfWeek: dow,
+      lessonNumber: 2,
+      subjectName: 'Английский',
+      room: '4005',
+      classId: '10А',
+      trackId: null,
+      subgroupId: 'belova'
+    });
+    await Schedule.create({
+      dayOfWeek: dow,
+      lessonNumber: 3,
+      subjectName: 'Английский',
+      room: 'библ',
+      classId: '10А',
+      trackId: null,
+      subgroupId: 'firfarova'
+    });
   });
 
-  test('с профилем: только видимые (без firfarova); без профиля: все', async () => {
+  test('с профилем: только видимые (без firfarova); без профиля: fail closed', async () => {
     const noon = moscowNoon();
     const own = await getRecentLessonRows({ limit: 4, now: noon, profile });
     expect(own.length).toBeGreaterThan(0);
@@ -130,7 +153,18 @@ describe('F10: quick-pick фильтрует чужую аудиторию', () 
     expect(own.some((r) => r.subgroupId === 'firfarova')).toBe(false);
     expect(own.some((r) => r.subgroupId === 'belova')).toBe(true);
 
+    // Мультипрофиль включён: без профиля быстрые кнопки не отдают чужие строки.
     const all = await getRecentLessonRows({ limit: 4, now: noon });
-    expect(all.some((r) => r.subgroupId === 'firfarova')).toBe(true);
+    expect(all).toEqual([]);
+
+    // Master OFF — прежнее поведение: без профиля видны все строки.
+    await setMultiprofileEnabled(false);
+    try {
+      const masterOff = await getRecentLessonRows({ limit: 4, now: noon });
+      expect(masterOff.some((r) => r.subgroupId === 'firfarova')).toBe(true);
+      expect(masterOff.some((r) => r.subgroupId === 'belova')).toBe(true);
+    } finally {
+      await setMultiprofileEnabled(true);
+    }
   });
 });

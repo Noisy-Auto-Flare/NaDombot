@@ -10,7 +10,7 @@ const WEEKDAY_MAP = {
   Thu: 3,
   Fri: 4,
   Sat: 5,
-  Sun: 6,
+  Sun: 6
 };
 
 function getMoscowParts(date) {
@@ -23,7 +23,7 @@ function getMoscowParts(date) {
     minute: '2-digit',
     weekday: 'short',
     hour12: false,
-    hourCycle: 'h23',
+    hourCycle: 'h23'
   });
   const parts = dtf.formatToParts(date);
   const map = {};
@@ -49,6 +49,66 @@ function getMoscowNow(date = new Date()) {
   const dateStr = `${p.day}.${p.month}.${p.year}`;
   const isoDate = `${p.year}-${p.month}-${p.day}`;
   return { dayOfWeek, hours, minutes, hhmm, dateStr, isoDate };
+}
+
+/**
+ * Москва: 'YYYY-MM-DD HH:MM' для момента времени.
+ * Невалидная дата → String(date); пустое значение → '—'.
+ * @param {Date|string} date
+ * @returns {string}
+ */
+function formatMoscowDateTime(date) {
+  if (!date) return '—';
+  try {
+    const d = date instanceof Date ? date : new Date(date);
+    if (Number.isNaN(d.getTime())) return String(date);
+    const { isoDate, hhmm } = getMoscowNow(d);
+    return `${isoDate} ${hhmm}`;
+  } catch (_e) {
+    try {
+      return new Date(date).toISOString().slice(0, 16).replace('T', ' ');
+    } catch (_e2) {
+      return String(date);
+    }
+  }
+}
+
+/**
+ * Москва: 'YYYY-MM-DD' для момента времени.
+ * Невалидная дата → String(date); пустое значение → '—'.
+ * @param {Date|string} date
+ * @returns {string}
+ */
+function formatMoscowDate(date) {
+  if (!date) return '—';
+  try {
+    const d = date instanceof Date ? date : new Date(date);
+    if (Number.isNaN(d.getTime())) return String(date);
+    return getMoscowNow(d).isoDate;
+  } catch (_e) {
+    try {
+      return new Date(date).toISOString().slice(0, 10);
+    } catch (_e2) {
+      return String(date);
+    }
+  }
+}
+
+/**
+ * Москва: 'HH:MM' для момента времени.
+ * Невалидная дата → String(date); пустое значение → '--:--'.
+ * @param {Date|string} date
+ * @returns {string}
+ */
+function formatMoscowTime(date) {
+  if (!date) return '--:--';
+  try {
+    const d = date instanceof Date ? date : new Date(date);
+    if (Number.isNaN(d.getTime())) return String(date);
+    return getMoscowNow(d).hhmm;
+  } catch (_e) {
+    return '--:--';
+  }
 }
 
 /**
@@ -114,15 +174,27 @@ function getMoscowToday(instant = new Date()) {
  * Parse 'YYYY-MM-DD' into a local noon Date (calendar-date safe).
  * `new Date('YYYY-MM-DD')` is UTC midnight and shifts headers/weekdays
  * depending on host TZ — always use this for callback isoDates.
+ * P0: строгий формат (ровно YYYY-MM-DD с нулями), месяц 1..12, день обязан
+ * существовать в этом месяце (round-trip через Date). Иначе — throw.
  * @param {string} isoDate - 'YYYY-MM-DD'
  * @returns {Date}
  */
 function parseCalendarDate(isoDate) {
-  const [y, m, d] = String(isoDate).split('-').map(Number);
-  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) {
+  const raw = typeof isoDate === 'string' ? isoDate : String(isoDate);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (!match) throw new Error(`Invalid calendar date: ${isoDate}`);
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  if (m < 1 || m > 12 || d < 1 || d > 31) {
     throw new Error(`Invalid calendar date: ${isoDate}`);
   }
-  return new Date(y, m - 1, d, 12, 0, 0, 0);
+  const date = new Date(y, m - 1, d, 12, 0, 0, 0);
+  // Round-trip: 2026-02-31 → 03.03.2026, 0000 год → 1900 — не совпадёт.
+  if (date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) {
+    throw new Error(`Invalid calendar date: ${isoDate}`);
+  }
+  return date;
 }
 
 /**
@@ -159,10 +231,13 @@ function isTimeBetween(nowMinutes, startHHMM, endHHMM) {
 
 module.exports = {
   getMoscowNow,
+  formatMoscowDateTime,
+  formatMoscowDate,
+  formatMoscowTime,
   getMoscowDayOfWeek,
   getCalendarDayOfWeek,
   getMoscowToday,
   parseCalendarDate,
   parseHHMM,
-  isTimeBetween,
+  isTimeBetween
 };

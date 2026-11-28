@@ -17,21 +17,6 @@ async function getUserCountsByClass() {
 }
 
 /**
- * Количество пользователей по трекам внутри класса.
- * @param {string} classId - ID класса
- * @returns {Promise<Array<{trackId: string, count: number}>>}
- */
-async function getUserCountsByTrack(classId) {
-  const rows = await User.findAll({
-    attributes: ['trackId', [fn('COUNT', col('userId')), 'count']],
-    where: { classId, trackId: { [Op.ne]: null } },
-    group: ['trackId'],
-    raw: true
-  });
-  return rows.map((r) => ({ trackId: r.trackId, count: Number(r.count) }));
-}
-
-/**
  * Количество пользователей по подгруппам.
  * @returns {Promise<Array<{subgroupId: string, count: number}>>}
  */
@@ -138,18 +123,6 @@ async function getUserDetail(userId) {
 }
 
 /**
- * Последние события пользователей.
- * @param {number} [limit=20] - лимит записей
- * @returns {Promise<import('sequelize').Model[]>}
- */
-async function getRecentEvents(limit = 20) {
-  return UserEvent.findAll({
-    order: [['createdAt', 'DESC']],
-    limit
-  });
-}
-
-/**
  * Сводная статистика по пользователям.
  * @returns {Promise<{totalUsers:number, active24h:number, byClass:Array, byTrack:Array, bySubgroup:Array, withoutProfile:number}>}
  */
@@ -181,11 +154,9 @@ async function getStatsSummary() {
 
 module.exports = {
   getUserCountsByClass,
-  getUserCountsByTrack,
   getUserCountsBySubgroup,
   getAllUsersWithProfile,
   getUsersPaginated,
-  getRecentEvents,
   getStatsSummary,
   getUserDetail
 };

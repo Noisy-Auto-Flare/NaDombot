@@ -122,5 +122,5 @@ module.exports = {
   create,
   remove,
   delete: remove,
-  parseClassInput,
+  parseClassInput
 };
