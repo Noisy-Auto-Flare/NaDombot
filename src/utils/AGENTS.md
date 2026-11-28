@@ -1,7 +1,7 @@
 # src/utils — KNOWLEDGE BASE
 
 **Scope:** Pure logic: time, normalization, validation, formatting, scheduling.
-**Files:** 16 (largest dir). Zero deps on Telegraf/Sequelize except `settings.js`, `cleanup.js`, `seedLessonTimes.js`.
+**Files:** 24 modules (+ 2 colocated tests; largest dir). Zero deps on Telegraf; Sequelize/model access is isolated in the DB-backed helpers.
 
 ## OVERVIEW
 All Moscow-time, subject-matching, and schedule math lives here. Services/scenes import these; never the reverse.
@@ -20,7 +20,7 @@ All Moscow-time, subject-matching, and schedule math lives here. Services/scenes
 | Bell validation | `lessonTimeValidator.js` | `validateTimeRange`, `HHMM_REGEX`, `ValidationError` |
 | Keyboards | `keyboards.js` | `manageScheduleKeyboard`, `cancelKeyboard` |
 | Settings | `settings.js` | `getHomeworkVisibility` — `personal` vs `shared` via `Setting` KV |
-| Cleanup | `cleanup.js` | `cleanupOldHomeworks` deletes `date < today` |
+| Retention | `cleanup.js` | boot: `cleanupOldUserEvents` (60 дней) + daily job; `cleanupOldHomeworks` — только вручную |
 | Seed bells | `seedLessonTimes.js` | `seedLessonTimes()` 10 defaults 08:30-18:10 if empty |
 
 ## CONVENTIONS

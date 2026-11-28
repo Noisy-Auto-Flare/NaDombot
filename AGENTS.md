@@ -5,22 +5,22 @@
 **Branch:** main
 
 ## OVERVIEW
-Telegram bot-diary for homework (school 10a). Node.js 20 + Telegraf 4 + Sequelize 6 + SQLite, Docker Compose. Single admin manages weekly schedule + bell times; all users add/view homework, Moscow timezone (Europe/Moscow) hardcoded.
+Telegram bot-diary for homework (school 10a). Node.js 22 LTS + Telegraf 4 + Sequelize 6 + SQLite, Docker Compose. Single admin manages weekly schedule + bell times; all users add/view homework, Moscow timezone (Europe/Moscow) hardcoded.
 
 ## STRUCTURE
 ```
 ./
-├── src/index.js           # bootstrap: DB + cleanup + bot.launch
+├── src/index.js           # bootstrap: DB + user_events retention + bot.launch
 ├── src/config/            # bot (Telegraf), database (Sequelize/sqlite)
-├── src/models/            # Schedule, Homework, Setting, LessonTime
-├── src/services/          # scheduleService, LessonTimeService (DB boundary)
+├── src/models/            # 10 models: Schedule, Homework, Setting, LessonTime, Class, Track, Subgroup, User, UserEvent, UserProfile
+├── src/services/          # 5 сервисов: scheduleService, LessonTimeService, classService, trackService, subgroupService (DB boundary)
 ├── src/handlers/          # commands.js — all reply/callback handlers
-├── src/scenes/            # WizardScene: addHomework, manageSchedule
-│   └── helpers/           # manageScheduleHelpers — 7 handlers
-├── src/utils/             # pure logic: 14 modules (moscowTime, normalizer, etc.)
-├── src/middleware/        # isAdmin
-├── scripts/               # export-db, import-db, seed-10a-schedule
-├── tests/                 # unit + integration (jest, no coverage)
+├── src/scenes/            # 4 WizardScene: addHomework, addHomeworkOnDate, manageSchedule, selectProfile
+│   └── helpers/           # manageScheduleHelpers — 31 exported handlers/domain helpers (+ parseBellInput, prompts)
+├── src/utils/             # pure logic: 24 modules (moscowTime, normalizer, etc.) + colocated tests
+├── src/middleware/        # 3 файла: isAdmin, lazyOnboarding, userTelemetry
+├── scripts/               # export-db, import-db, seed-10a-multiprofile (seed-10a-schedule — legacy), check-boot
+├── tests/                 # unit + integration + e2e (jest, coverage gate in CI)
 ├── data/                  # db.sqlite (volume sqlite_data)
 └── docker-compose.yml     # single service `bot`, restart unless-stopped
 ```
@@ -38,16 +38,16 @@ Telegram bot-diary for homework (school 10a). Node.js 20 + Telegraf 4 + Sequeliz
 | Room / lesson validation | `src/utils/scheduleValidator.js`, `src/utils/lessonTimeValidator.js` | `parseLessonInput`, `validateTimeRange` |
 | Homework visibility toggle | `src/utils/settings.js` + `src/models/Setting.js` | `personal` vs `shared` via `Setting` key |
 | Weekly/ завтра formatting | `src/utils/scheduleUtils.js`, `src/utils/scheduleFormatter.js`, `src/utils/dateUtils.js` | `getHomeworkForDate/Week`, `formatWeeklySchedule` |
-| DB init + broken-schema fix | `src/config/database.js` | detects `UNIQUE(dayOfWeek)` legacy, drops index, `sync({alter:true})` |
+| DB init + broken-schema fix | `src/config/database.js` | detects legacy uniques, repairs table, `sequelize.sync()` + manual column/index migrations |
 | Keyboards | `src/utils/keyboards.js` | `manageScheduleKeyboard`, `cancelKeyboard` |
-| Daily cleanup | `src/utils/cleanup.js` | deletes `date < today` on startup |
+| Retention cleanup | `src/utils/cleanup.js` | boot: `cleanupOldUserEvents` (60 дней) + daily job; `cleanupOldHomeworks` — только вручную |
 | Seed 10 bells | `src/utils/seedLessonTimes.js` | 10 defaults 08:30-18:10 → `LessonTime.bulkCreate` |
-| Docker / prod | `docker-compose.yml`, `Dockerfile` | `USE_SQLITE=true`, volume `sqlite_data:/app/data` |
+| Docker / prod | `docker-compose.yml`, `Dockerfile` | SQLite-only, volume `sqlite_data:/app/data` |
 
 ## CODE MAP
 | Symbol | Type | Location | Role |
 |--------|------|----------|------|
-| `startBot` | fn | `src/index.js` | DB connect → sync → cleanup → bot.launch, SIGINT/SIGTERM |
+| `startBot` | fn | `src/index.js` | DB connect → sync → user_events retention → bot.launch, SIGINT/SIGTERM |
 | `bot` | Telegraf | `src/config/bot.js` | `Telegraf(BOT_TOKEN)` + `session()` middleware |
 | `sequelize` | Sequelize | `src/config/database.js` | `dialect:sqlite`, `pool max:1`, `testConnection`/`syncDatabase` |
 | `Schedule` | Model | `src/models/Schedule.js` | `dayOfWeek 0-6`, `lessonNumber 1-10`, `subjectName`, `room?`, unique `(dayOfWeek,lessonNumber)` |
@@ -56,12 +56,12 @@ Telegram bot-diary for homework (school 10a). Node.js 20 + Telegraf 4 + Sequeliz
 | `Setting` | Model | `src/models/Setting.js` | KV `key`/`value` — homework visibility |
 | `scheduleService` | service | `src/services/scheduleService.js` | CRUD + `findBySubjectNormalized` (subjectsMatch), sanitizers |
 | `LessonTimeService` | service | `src/services/LessonTimeService.js` | `findAllOrdered`, `getBellScheduleMap()` |
-| `handleStart/handleHelp/...` | handlers | `src/handlers/commands.js` | 8 exported handlers, admin-gated via `isAdmin(ctx)` |
+| `handleStart/handleHelp/...` | handlers | `src/handlers/commands.js` | 23 exported handlers, admin-gated via `isAdmin(ctx)` |
 | `resolveCurrentLesson` | fn | `src/utils/lessonResolver.js:19` | core: `now` (flex) + `scheduleRows` + `bellMap` → `{status, nextLesson,…}` |
 | `formatCurrentLessonMessage` | fn | `src/utils/lessonFormatter.js` | renders lesson/break/before/after, room fallback `не указан` |
 | `normalizeSubject/subjectsMatch` | fns | `src/utils/subjectNormalizer.js` | Cyrillic-safe, firstToken fallback |
 | `getMoscowNow/parseHHMM` | fns | `src/utils/moscowTime.js` | Intl-based, midnight 24→0 fix |
-| `isAdmin` | fn | `src/middleware/isAdmin.js` | `ctx.from.id.toString() === process.env.ADMIN_ID` |
+| `isAdmin` | fn | `src/middleware/isAdmin.js` | `ADMIN_ID.trim()`, пустой → false, `ctx.from.id.toString()`; fail-closed |
 | `addHomeworkScene` | WizardScene | `src/scenes/addHomeworkScene.js` | `addHomework` 3 steps |
 | `manageScheduleScene` | WizardScene | `src/scenes/manageScheduleScene.js` | `manageSchedule` 3 steps, delegates to helpers |
 | `seedLessonTimes` | fn | `src/utils/seedLessonTimes.js:28` | seeds 10 lessons if empty |
@@ -73,7 +73,7 @@ Telegram bot-diary for homework (school 10a). Node.js 20 + Telegraf 4 + Sequeliz
 - **Room: `'-'` or empty → `null`.** `sanitizeRoom` / `parseRoomInput` canonicalize; display `— каб. 304` or `не указан`.
 - **Moscow time isolated:** only `utils/moscowTime.js` touches `Europe/Moscow`; elsewhere use `getMoscowNow()` / `getMoscowDayOfWeek()`. `dateUtils.getDayOfWeek` is local-TZ fallback, not for current-lesson.
 - **Error handling:** `console.error` + user-facing reply `❌ … Попробуйте позже.`; never swallow.
-- **Sequelize sync, not migrations:** `sequelize.sync({alter:true})` + broken-schema auto-repair in `config/database.js`. No migration files.
+- **Схема — sync, данные — ledger:** `sequelize.sync()` + ручные column/index-миграции в `config/database.js`; одноразовые миграции данных — `scripts/data-migrations/*.js` через таблицу-леджер `data_migrations` (каждая в транзакции, применённые пропускаются).
 - **Wizard state:** `ctx.wizard.state.action` drives step 3 dispatch (`add`, `add_room`, `edit`, `edit_room`, `delete`, `edit_bells_*`). `pending` / `pendingEdit` hold parsed lesson.
 - **Bell parsing:** `manageScheduleHelpers.parseBellInput` normalizes `–/—` → `-`, splits `-` or space.
 
@@ -83,12 +83,12 @@ Telegram bot-diary for homework (school 10a). Node.js 20 + Telegraf 4 + Sequeliz
 - **Do not use `as any` / `@ts-ignore`** — project is plain JS with `eslint:recommended`; suppressions hide real bugs.
 - **Do not query schedules with raw `WHERE subjectName = ?`** — always via `subjectsMatch` / `findBySubjectNormalized` (Cyrillic case + firstToken).
 - **Do not touch `Europe/Moscow` outside `moscowTime.js`.** Use its helpers; host TZ may be UTC.
-- **Do not create indexes on single `dayOfWeek`/`lessonNumber` UNIQUE** — breaks multi-day schedule; only composite `unique_lesson_per_day`.
+- **Do not create indexes on single `dayOfWeek`/`lessonNumber` UNIQUE** — breaks multi-day schedule; only composite `unique_lesson_per_audience` (+ normalized `unique_lesson_per_audience_norm`).
 - **Do not add homework without `findNextLesson` resolution** — homework requires valid `scheduleId`.
 
 ## UNIQUE STYLES
 - Cyrillic comments throughout, emojis in replies (`📚`, `🏫`, `🔔`, `✅/❌`), Russian UI strings.
-- `eslint.config.js`: `no-unused-vars` warn with `^_` ignore, `no-empty allowEmptyCatch:false`, `prefer-const warn`, `no-var error`; ignores `node_modules/** data/** coverage/** .omo/**`.
+- `eslint.config.js`: `no-unused-vars` warn with `^_` ignore, `no-empty allowEmptyCatch:false`, `prefer-const warn`, `no-var error`; `complexity`/`max-lines-per-function` warn (12/80) for src+scripts; ignores `node_modules/** data/** coverage/** .omo/**`.
 - `.editorconfig`: `indent_size 2`, `end_of_line lf`, `charset utf-8`, `max_line_length 120`, `[*.md] trim_trailing_whitespace false`.
 - `.prettierrc`: `semi true singleQuote true trailingComma none printWidth 120 tabWidth 2`.
 - Bell defaults rooted in photo schedule: 1 08:30-09:15 … 10 17:25-18:10, break 15 min after lesson 7.
@@ -97,12 +97,15 @@ Telegram bot-diary for homework (school 10a). Node.js 20 + Telegraf 4 + Sequeliz
 ```bash
 npm start              # node src/index.js (prod, sync + launch)
 npm run dev            # nodemon src/index.js
-npm run lint           # eslint src scripts
+npm run lint           # eslint src scripts tests
 npm run format         # prettier --write .
 npm test               # jest --coverage=false
+npm run test:coverage  # jest --coverage (порог 45/38/50/45: statements/branches/functions/lines)
 npm run test:watch     # jest --watch
+npm run check-boot     # smoke-check схемы + строгий syncDatabase()===true (временная SQLite через --db/SQLITE_PATH)
+npm run seed:10a       # идемпотентный сид расписания 10а
 npm run export-db      # node scripts/export-db.js > backup.json
-npm run import-db      # node scripts/import-db.js --yes < backup.json
+npm run import-db      # node scripts/import-db.js --yes < backup.json (дампы с users/userEvents → ещё --allow-user-wipe)
 
 docker compose up -d --build   # build + start (preserves sqlite_data)
 docker compose logs bot        # debug restart loops / permission errors
@@ -110,10 +113,12 @@ docker compose down            # stop (no -v!)
 ```
 
 ## NOTES
-- Env: `BOT_TOKEN` (required, throws if missing), `ADMIN_ID` (string compare), `SQLITE_PATH` default `/app/data/db.sqlite` or `./data/db.sqlite`, `NODE_ENV` toggles Sequelize logging.
-- `ADMIN_ID` may be string/number; `isAdmin` compares `toString()`. Only admin sees `⚙️ Управление расписанием` and `👥 Режим`.
+- Env: `BOT_TOKEN` (required, throws if missing), `ADMIN_ID` (trim + string compare), `SQLITE_PATH` default `/app/data/db.sqlite` or `./data/db.sqlite`, `NODE_ENV` toggles Sequelize logging.
+- `ADMIN_ID` may be string/number; `isAdmin` делает `trim()`, пустой/отсутствующий → false (fail-closed), сравнивает `ctx.from.id.toString()`. Only admin sees `⚙️ Управление расписанием` and `👥 Режим`.
+- **Strict boot contract:** `syncDatabase()` → `true` только при полностью успешном основном пути; `startBot` запускает бота только при `synced === true`, иначе `logger.error` + `process.exit(1)`. `false`/`undefined` — отказ. `check-boot` проверяет оба прогона.
+- `logger.safeError(err)` → только `{name, code, message}`; SQL/`SQLITE_`/`parameters`/`stack` маскируются в `database error`, message обрезается до 200 символов. `logger.error/warn` нормализуют Error-аргументы автоматически.
 - Gotcha: `Schedule.sync()` auto-repair recreates table if old `UNIQUE(dayOfWeek)` / `UNIQUE(lessonNumber)` detected; backs up rows deduplicated by `dayOfWeek-lessonNumber`.
 - Gotcha: `lessonResolver` has schedule-aware `firstScheduled`/`lastScheduled` — `before`/`after` boundaries use scheduled lessons, not pure bell range.
-- Gotcha: `Homework` date is `DATEONLY` string `YYYY-MM-DD`; `cleanupOldHomeworks` deletes `< today` (midnight) on every boot.
-- Gotcha: `scripts/seed-10a-schedule.js` filters seed to tech profile T only (10a).
-```
+- Gotcha: `Homework` date is `DATEONLY` string `YYYY-MM-DD`; `cleanupOldHomeworks` больше не вызывается на boot (только вручную), на boot чистится `user_events` старше 60 дней.
+- Gotcha: `scripts/seed-10a-schedule.js` — legacy (фильтр tech profile T, 10a); для мультипрофиля используйте `scripts/seed-10a-multiprofile.js` (`npm run seed:10a`).
+- Coverage baseline (fresh all-source, Node 22): statements 50.81, branches 41.78, functions 55.32, lines 51.38; gate 45/38/50/45.

@@ -1,4 +1,4 @@
-const { Op } = require('sequelize');
+const { Op, UniqueConstraintError } = require('sequelize');
 const { Schedule, Homework } = require('../models');
 const { subjectsMatch, normalizeSubject } = require('../utils/subjectNormalizer');
 const { isVisibleWithScope } = require('../utils/audience');
@@ -103,6 +103,36 @@ async function isSlotTaken(dayOfWeek, lessonNumber, audienceOrExcludeId = null, 
   return Schedule.findOne({ where });
 }
 
+function isUniqueConstraintError(error) {
+  return Boolean(error) && (error.name === 'SequelizeUniqueConstraintError' || error instanceof UniqueConstraintError);
+}
+
+/**
+ * Переводит гонку на UNIQUE-индексе аудитории в доменную ошибку SLOT_TAKEN.
+ * Предварительная проверка isSlotTaken остаётся; это страховка от параллельной записи
+ * и от нормализованного индекса, где NULL ≡ ''.
+ * @param {Error} originalError
+ * @param {number} dayOfWeek
+ * @param {number} lessonNumber
+ * @param {{classId?: string, trackId?: string|null, subgroupId?: string|null}} audience
+ * @param {number|null} excludeId
+ * @returns {Promise<never>}
+ */
+async function throwSlotTaken(originalError, dayOfWeek, lessonNumber, audience, excludeId = null) {
+  let existing = null;
+  try {
+    existing = await isSlotTaken(dayOfWeek, lessonNumber, audience, excludeId);
+  } catch (_lookupErr) {
+    existing = null;
+  }
+  if (!existing && originalError && originalError.instance) {
+    existing = originalError.instance;
+  }
+  const err = new Error('SLOT_TAKEN');
+  if (existing) err.existing = existing;
+  throw err;
+}
+
 /**
  * Case-insensitive find by subject (Cyrillic-safe).
  * Поддерживает старый вызов findBySubjectNormalized(input, dayNumber)
@@ -203,15 +233,25 @@ async function create({ dayOfWeek, lessonNumber, subjectName, room, classId = '1
     }
   }
 
-  const created = await Schedule.create({
-    dayOfWeek,
-    lessonNumber,
-    subjectName: cleanSubject,
-    room: cleanRoom,
-    classId: cleanClassId,
-    trackId: cleanTrackId,
-    subgroupId: cleanSubgroupId
-  });
+  let created;
+  try {
+    created = await Schedule.create({
+      dayOfWeek,
+      lessonNumber,
+      subjectName: cleanSubject,
+      room: cleanRoom,
+      classId: cleanClassId,
+      trackId: cleanTrackId,
+      subgroupId: cleanSubgroupId
+    });
+  } catch (error) {
+    if (!isUniqueConstraintError(error)) throw error;
+    await throwSlotTaken(error, dayOfWeek, lessonNumber, {
+      classId: cleanClassId,
+      trackId: cleanTrackId,
+      subgroupId: cleanSubgroupId
+    });
+  }
   return created;
 }
 
@@ -223,18 +263,21 @@ async function update(id, data) {
   }
   const newDay = data.dayOfWeek != null ? data.dayOfWeek : schedule.dayOfWeek;
   const newLesson = data.lessonNumber != null ? data.lessonNumber : schedule.lessonNumber;
+  const effectiveClassId = data.classId !== undefined ? sanitizeClassId(data.classId) : schedule.classId;
+  const effectiveTrackId = data.trackId !== undefined ? sanitizeTrackId(data.trackId) : schedule.trackId;
+  const effectiveSubgroupId = data.subgroupId !== undefined ? sanitizeSubgroupId(data.subgroupId) : schedule.subgroupId;
 
   const hasAudienceChange =
     data.classId !== undefined || data.trackId !== undefined || data.subgroupId !== undefined;
   const hasPositionChange = data.dayOfWeek != null || data.lessonNumber != null;
 
   if (hasAudienceChange || hasPositionChange) {
-    const newClassId = data.classId !== undefined ? sanitizeClassId(data.classId) : schedule.classId;
-    const rawTrack = data.trackId !== undefined ? data.trackId : schedule.trackId;
-    const rawSub = data.subgroupId !== undefined ? data.subgroupId : schedule.subgroupId;
-    const newTrackId = sanitizeTrackId(rawTrack);
-    const newSubgroupId = sanitizeSubgroupId(rawSub);
-    const taken = await isSlotTaken(newDay, newLesson, { classId: newClassId, trackId: newTrackId, subgroupId: newSubgroupId }, id);
+    const taken = await isSlotTaken(
+      newDay,
+      newLesson,
+      { classId: effectiveClassId, trackId: effectiveTrackId, subgroupId: effectiveSubgroupId },
+      id
+    );
     if (taken) {
       const err = new Error('SLOT_TAKEN');
       err.existing = taken;
@@ -245,8 +288,6 @@ async function update(id, data) {
   // validate subgroup subject if changing subject or subgroup
   const newSubjectForCheck =
     data.subjectName !== undefined ? sanitizeSubjectForDisplay(data.subjectName) : schedule.subjectName;
-  const effectiveSubgroupId =
-    data.subgroupId !== undefined ? sanitizeSubgroupId(data.subgroupId) : schedule.subgroupId;
   if (effectiveSubgroupId != null && (data.subjectName !== undefined || data.subgroupId !== undefined)) {
     const { Subgroup } = require('../models');
     const sg = await Subgroup.findByPk(effectiveSubgroupId);
@@ -282,7 +323,18 @@ async function update(id, data) {
   if (data.subgroupId !== undefined) {
     toUpdate.subgroupId = sanitizeSubgroupId(data.subgroupId);
   }
-  await schedule.update(toUpdate);
+  try {
+    await schedule.update(toUpdate);
+  } catch (error) {
+    if (!isUniqueConstraintError(error)) throw error;
+    await throwSlotTaken(
+      error,
+      newDay,
+      newLesson,
+      { classId: effectiveClassId, trackId: effectiveTrackId, subgroupId: effectiveSubgroupId },
+      id
+    );
+  }
   return schedule;
 }
 

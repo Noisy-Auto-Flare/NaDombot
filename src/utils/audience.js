@@ -133,7 +133,8 @@ function isVisibleWithScope(schedule, userProfile, multiprofileEnabled) {
   if (userProfile.scope === 'all') {
     const sClass = schedule.classId != null && String(schedule.classId).trim() ? String(schedule.classId).trim() : null;
     const uClass = userProfile.classId != null && String(userProfile.classId).trim() ? String(userProfile.classId).trim() : null;
-    if (!uClass || !sClass) return true;
+    // Fail closed: без класса (с любой стороны) урок не считается видимым.
+    if (!uClass || !sClass) return false;
     return sClass === uClass;
   }
   return isVisible(schedule, userProfile);

@@ -1,7 +1,6 @@
 process.env.SQLITE_PATH = ':memory:';
 
 describe('LessonTimeService + validator + formatter (TDD)', () => {
-  let LessonTime;
   let service;
   let validator;
   let formatter;
@@ -11,7 +10,6 @@ describe('LessonTimeService + validator + formatter (TDD)', () => {
   beforeAll(async () => {
     const db = require('../../src/config/database');
     sequelize = db.sequelize;
-    LessonTime = require('../../src/models/LessonTime');
     service = require('../../src/services/LessonTimeService');
     validator = require('../../src/utils/lessonTimeValidator');
     formatter = require('../../src/utils/lessonFormatter');

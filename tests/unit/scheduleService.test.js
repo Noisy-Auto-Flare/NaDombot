@@ -12,7 +12,11 @@ jest.mock('../../src/models', () => ({
   },
 }));
 
-const { Schedule, Homework } = require('../../src/models');
+jest.mock('../../src/utils/settings', () => ({
+  isMultiprofileEnabled: jest.fn().mockResolvedValue(false),
+}));
+
+const { Schedule } = require('../../src/models');
 const scheduleService = require('../../src/services/scheduleService');
 
 describe('scheduleService create/update sanitize + room', () => {

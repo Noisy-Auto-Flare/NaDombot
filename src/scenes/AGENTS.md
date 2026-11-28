@@ -1,17 +1,17 @@
 # src/scenes — KNOWLEDGE BASE
 
-**Scope:** Telegraf WizardScene flows: homework entry + schedule/bell admin.
-**Files:** `addHomeworkScene.js` (196 LOC), `manageScheduleScene.js` (120), `helpers/manageScheduleHelpers.js` (249).
+**Scope:** Telegraf WizardScene flows: homework entry + schedule/bell admin + profile selection.
+**Files:** `addHomeworkScene.js` (~608 LOC), `addHomeworkOnDateScene.js` (~814), `manageScheduleScene.js` (~391), `selectProfileScene.js` (~682), `helpers/manageScheduleHelpers.js` (~1145).
 
 ## OVERVIEW
-Two wizards registered in `src/index.js` via `Scenes.Stage([addHomeworkScene, manageScheduleScene])`. All state in `ctx.wizard.state`.
+Four wizards registered in `src/index.js` via `Scenes.Stage([addHomeworkScene, addHomeworkOnDateScene, manageScheduleScene, selectProfileScene])`. All state in `ctx.wizard.state`.
 
 ## WHERE TO LOOK
 | Task | File | Notes |
 |------|------|-------|
 | Add homework 3-step | `addHomeworkScene.js` | step1 subject → `findNextLesson` → step2 confirm → step3 `Homework.create` |
 | Schedule hub | `manageScheduleScene.js` | step1 menu, step2 `schedule_*` dispatch, step3 `ctx.wizard.state.action` router |
-| 7 handlers | `helpers/manageScheduleHelpers.js` | `handleAdd/AddRoom/Edit/EditRoom/Delete/BellSelect/BellTime` + `parseBellInput` |
+| 31 handlers | `helpers/manageScheduleHelpers.js` | add/edit/delete/bells/audience/users + `parseBellInput`, prompts |
 | Keyboards | `../utils/keyboards.js` | `manageScheduleKeyboard`, `cancelKeyboard`, `backKeyboard` |
 | Validation | `../utils/scheduleValidator.js` | `parseLessonInput`, `parseRoomInput` |
 | Services | `../services/scheduleService.js`, `../services/LessonTimeService.js` | DB boundary, throw `SLOT_TAKEN`/`NOT_FOUND` |
@@ -19,10 +19,12 @@ Two wizards registered in `src/index.js` via `Scenes.Stage([addHomeworkScene, ma
 ## STRUCTURE
 ```
 scenes/
-├── addHomeworkScene.js        # WizardScene('addHomework') — 3 steps
-├── manageScheduleScene.js     # WizardScene('manageSchedule') — 3 steps + action router
+├── addHomeworkScene.js          # WizardScene('addHomework') — 3 steps (~608 LOC)
+├── addHomeworkOnDateScene.js    # WizardScene('addHomeworkOnDate') (~814 LOC)
+├── manageScheduleScene.js       # WizardScene('manageSchedule') — 3 steps + action router (~391 LOC)
+├── selectProfileScene.js        # WizardScene('selectProfile') (~682 LOC)
 └── helpers/
-    └── manageScheduleHelpers.js  # 7 handlers, ROOM_PROMPT, parseBellInput
+    └── manageScheduleHelpers.js # 31 handlers/domain helpers, ROOM_PROMPT, parseBellInput (~1145 LOC)
 ```
 
 ## CONVENTIONS

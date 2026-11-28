@@ -56,6 +56,11 @@ const UserEvent = sequelize.define(
       },
       {
         fields: ['type']
+      },
+      {
+        // Глобальный ретеншн: DELETE FROM user_events WHERE createdAt < cutoff
+        fields: ['createdAt'],
+        name: 'idx_user_events_created'
       }
     ]
   }

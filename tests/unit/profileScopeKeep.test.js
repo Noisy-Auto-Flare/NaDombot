@@ -7,12 +7,14 @@ jest.mock('../../src/utils/userProfile', () => ({
   getUserProfile: jest.fn()
 }));
 jest.mock('../../src/models', () => ({
-  Track: { findByPk: jest.fn() },
+  Class: { findByPk: jest.fn() },
+  Track: { findByPk: jest.fn(), findOne: jest.fn() },
   Subgroup: { findByPk: jest.fn() }
 }));
 
 const selectProfileScene = require('../../src/scenes/selectProfileScene');
 const { setUserProfile } = require('../../src/utils/userProfile');
+const { Class, Track, Subgroup } = require('../../src/models');
 
 function makeCtx(data, state) {
   return {
@@ -27,7 +29,14 @@ function makeCtx(data, state) {
 }
 
 describe('FIX-B scope не слетает при edit-сохранениях', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    // Валидация callback-IDs (P0) должна пропускать легитимные значения.
+    Class.findByPk.mockResolvedValue({ id: '10a', enabled: true });
+    Track.findOne.mockResolvedValue({ id: 'newTrack', classId: '10a' });
+    Track.findByPk.mockResolvedValue({ id: 'newTrack', name: 'New Track' });
+    Subgroup.findByPk.mockResolvedValue({ id: 'newSub', classId: null, active: true });
+  });
 
   test('профиль scope=all + смена учителя → scope остался all', async () => {
     const ctx = makeCtx('select_subgroup:newSub', {

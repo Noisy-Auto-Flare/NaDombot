@@ -1,7 +1,7 @@
 const { Scenes } = require('telegraf');
 const scheduleService = require('../services/scheduleService');
 const { groupByDay, formatWeeklySchedule, formatScheduleForEdit } = require('../utils/scheduleFormatter');
-const { isAdmin } = require('../middleware/isAdmin');
+const { isAdmin, denyAdmin } = require('../middleware/isAdmin');
 const {
   cancelKeyboard,
   backKeyboard,
@@ -59,6 +59,12 @@ const manageScheduleScene = new Scenes.WizardScene(
     return ctx.wizard.next();
   },
   async (ctx) => {
+    // Defense-in-depth: шаг админ-меню не должен исполняться для не-админа,
+    // даже если тот попал в сцену через устаревший/поддельный callback.
+    if (!isAdmin(ctx)) {
+      await denyAdmin(ctx);
+      return ctx.scene.leave();
+    }
     if (!ctx.callbackQuery) return;
     await ctx.answerCbQuery();
     const action = ctx.callbackQuery.data;
@@ -236,6 +242,12 @@ const manageScheduleScene = new Scenes.WizardScene(
     }
   },
   async (ctx) => {
+    // Третий шаг (ввод/аудитории) — только для админа: иначе сменить актора
+    // можно было бы поддельным callback после потери прав.
+    if (!isAdmin(ctx)) {
+      await denyAdmin(ctx);
+      return ctx.scene.leave();
+    }
     // Handle callbackQuery for audience selection and cancel/back
     if (ctx.callbackQuery) {
       await ctx.answerCbQuery().catch(() => {});

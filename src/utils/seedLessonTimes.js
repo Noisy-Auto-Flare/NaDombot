@@ -13,16 +13,18 @@ const DEFAULT_LESSON_TIMES = [
   { lessonNumber: 10, startTime: '17:25', endTime: '18:10' },
 ];
 
+/**
+ * Идемпотентный сид звонков: создаёт только отсутствующие lessonNumber.
+ * Существующие строки (ручная настройка админом) НИКОГДА не перезаписываются.
+ * @returns {Promise<number>} сколько строк добавлено
+ */
 async function seedLessonTimes() {
-  for (const lt of DEFAULT_LESSON_TIMES) {
-    const [row, created] = await LessonTime.findOrCreate({
-      where: { lessonNumber: lt.lessonNumber },
-      defaults: lt,
-    });
-    if (!created && (row.startTime !== lt.startTime || row.endTime !== lt.endTime)) {
-      await row.update({ startTime: lt.startTime, endTime: lt.endTime });
-    }
-  }
+  const existing = await LessonTime.findAll({ attributes: ['lessonNumber'], raw: true });
+  const existingNumbers = new Set(existing.map((row) => Number(row.lessonNumber)));
+  const missing = DEFAULT_LESSON_TIMES.filter((lt) => !existingNumbers.has(lt.lessonNumber));
+  if (missing.length === 0) return 0;
+  await LessonTime.bulkCreate(missing);
+  return missing.length;
 }
 
 module.exports = { seedLessonTimes, DEFAULT_LESSON_TIMES };

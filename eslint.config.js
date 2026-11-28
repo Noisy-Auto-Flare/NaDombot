@@ -24,6 +24,14 @@ module.exports = [
     }
   },
   {
+    // Мягкие пороги для продового кода: предупреждения не ломают CI.
+    files: ['src/**/*.js', 'scripts/**/*.js'],
+    rules: {
+      complexity: ['warn', 12],
+      'max-lines-per-function': ['warn', { max: 80, skipBlankLines: true, skipComments: true }]
+    }
+  },
+  {
     ignores: ['node_modules/**', 'data/**', 'dist/**', 'coverage/**', '.omo/**']
   }
 ];

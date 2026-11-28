@@ -390,26 +390,37 @@ async function handleCurrentLesson(ctx) {
     const bellMap = await LessonTimeService.getBellScheduleMap();
     const allRows = await scheduleService.findAll();
     let todayRows = allRows.filter((r) => r.dayOfWeek === moscowNow.dayOfWeek);
-    // Аудиторий-фильтрация если multiprofile включен
+    // Fail-closed: ошибка чтения флага трактуется как «мультипрофиль включён».
+    let enabled = true;
     try {
       const { isMultiprofileEnabled } = require('../utils/settings');
-      const enabled = await isMultiprofileEnabled();
-      if (enabled) {
-        const { UserProfile } = require('../models');
-        let profile = null;
-        try {
-          profile = await UserProfile.findByPk(ctx.from.id);
-          if (!profile) profile = await UserProfile.findByPk(String(ctx.from.id));
-        } catch (_e) {
-          profile = null;
-        }
-        if (profile) {
-          const { isVisibleWithScope } = require('../utils/audience');
-          todayRows = todayRows.filter((r) => isVisibleWithScope(r, profile, enabled));
-        }
-      }
+      enabled = await isMultiprofileEnabled();
     } catch (_e) {
-      // fallback to unfiltered
+      enabled = true;
+    }
+    if (enabled) {
+      const { UserProfile } = require('../models');
+      let profile = null;
+      try {
+        profile = await UserProfile.findByPk(ctx.from.id);
+        if (!profile) profile = await UserProfile.findByPk(String(ctx.from.id));
+      } catch (_e) {
+        profile = null;
+      }
+      // Без профиля/класса не показываем нефильтрованные строки.
+      if (!profile || !profile.classId) {
+        await ctx.reply('❌ Профиль не выбран. Чтобы узнать текущий кабинет, выберите профиль.', {
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: '👋 Выбрать профиль', callback_data: 'select_profile' }],
+              [{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]
+            ]
+          }
+        });
+        return;
+      }
+      const { isVisibleWithScope } = require('../utils/audience');
+      todayRows = todayRows.filter((r) => isVisibleWithScope(r, profile, enabled));
     }
     const result = resolveCurrentLesson({ now: moscowNow, scheduleRows: todayRows, bellMap });
     const message = formatCurrentLessonMessage(result);
@@ -417,7 +428,7 @@ async function handleCurrentLesson(ctx) {
       reply_markup: { inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]] }
     });
   } catch (error) {
-    logger.error('Ошибка при получении текущего кабинета:', error);
+    logger.error('Ошибка при получении текущего кабинета:', error && error.message ? error.message : String(error));
     await ctx.reply('❌ Не удалось определить текущий урок. Попробуйте позже.', {
       reply_markup: { inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]] }
     });

@@ -34,14 +34,17 @@ async function findNextLesson(subjectName, fromDate = new Date(), userProfile = 
 
   let schedules = all.filter((s) => subjectsMatch(s.subjectName, subjectName));
 
-  if (userProfile) {
-    let enabled = false;
-    try {
-      const { isMultiprofileEnabled } = require('./settings');
-      enabled = await isMultiprofileEnabled();
-    } catch (_e) {
-      enabled = false;
-    }
+  // Fail-closed: ошибка чтения флага трактуется как «мультипрофиль включён».
+  let enabled = true;
+  try {
+    const { isMultiprofileEnabled } = require('./settings');
+    enabled = await isMultiprofileEnabled();
+  } catch (_e) {
+    enabled = true;
+  }
+  if (enabled) {
+    // Без профиля/класса при включённом мультипрофиле — не показываем ничего.
+    if (!userProfile || !userProfile.classId) return null;
     // P2 scope='all'/master OFF: фильтр только по классу (наблюдатель видит все варианты)
     schedules = schedules.filter((s) => isVisibleWithScope(s, userProfile, enabled));
   }
@@ -97,14 +100,17 @@ async function resolveNearestFuture({ subjectName, now = new Date(), profile = n
 
   let schedules = all.filter((s) => subjectsMatch(s.subjectName, subjectName));
 
-  if (profile) {
-    let enabled = false;
-    try {
-      const { isMultiprofileEnabled } = require('./settings');
-      enabled = await isMultiprofileEnabled();
-    } catch (_e) {
-      enabled = false;
-    }
+  // Fail-closed: ошибка чтения флага трактуется как «мультипрофиль включён».
+  let enabled = true;
+  try {
+    const { isMultiprofileEnabled } = require('./settings');
+    enabled = await isMultiprofileEnabled();
+  } catch (_e) {
+    enabled = true;
+  }
+  if (enabled) {
+    // Без профиля/класса при включённом мультипрофиле — не резолвим урок.
+    if (!profile || !profile.classId) return null;
     // Тот же фильтр, что в findNextLesson (P2 scope='all'/master OFF — только класс)
     schedules = schedules.filter((s) => isVisibleWithScope(s, profile, enabled));
   }
@@ -178,14 +184,15 @@ async function resolveNearestFuture({ subjectName, now = new Date(), profile = n
  * @returns {Promise<Array>}
  */
 async function getScheduleForDay(dayOfWeek, userProfile = null) {
-  let enabled = false;
+  // Fail-closed: ошибка чтения флага трактуется как «мультипрофиль включён».
+  let enabled = true;
   try {
     const { isMultiprofileEnabled } = require('./settings');
     enabled = await isMultiprofileEnabled();
   } catch (_e) {
-    enabled = false;
+    enabled = true;
   }
-  if (!enabled || !userProfile || !userProfile.classId) {
+  if (!enabled) {
     return Schedule.findAll({
       where: {
         dayOfWeek: dayOfWeek,
@@ -193,14 +200,11 @@ async function getScheduleForDay(dayOfWeek, userProfile = null) {
       order: [['lessonNumber', 'ASC']],
     });
   }
+  // При включённом мультипрофиле без профиля/класса — пусто, не «всё».
+  if (!userProfile || !userProfile.classId) return [];
   const { normalizeAudience, getAudienceWhere } = require('./audience');
   const normalized = normalizeAudience(userProfile);
-  if (!normalized) {
-    return Schedule.findAll({
-      where: { dayOfWeek },
-      order: [['lessonNumber', 'ASC']],
-    });
-  }
+  if (!normalized) return [];
   const audienceWhere = getAudienceWhere(normalized);
   const where = { dayOfWeek, ...audienceWhere };
   return Schedule.findAll({

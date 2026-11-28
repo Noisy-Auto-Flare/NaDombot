@@ -6,6 +6,12 @@ jest.mock('../models', () => ({
   Homework: { findAll: jest.fn() },
 }));
 
+jest.mock('./settings', () => ({
+  getHomeworkVisibility: jest.fn(),
+  HOMEWORK_VISIBILITY_SHARED: 'shared',
+  isMultiprofileEnabled: jest.fn().mockResolvedValue(false),
+}));
+
 const { Schedule } = require('../models');
 const { findNextLesson } = require('./scheduleUtils');
 

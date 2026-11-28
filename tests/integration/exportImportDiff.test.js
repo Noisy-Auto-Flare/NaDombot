@@ -38,8 +38,8 @@ function runExport() {
   return JSON.parse(r.stdout);
 }
 
-function runImport(dump) {
-  return spawnSync('node', [path.join(ROOT, 'scripts', 'import-db.js'), '--yes'], {
+function runImport(dump, extraArgs = ['--allow-user-wipe']) {
+  return spawnSync('node', [path.join(ROOT, 'scripts', 'import-db.js'), '--yes', ...extraArgs], {
     cwd: ROOT,
     env: childEnv(),
     input: JSON.stringify(dump),

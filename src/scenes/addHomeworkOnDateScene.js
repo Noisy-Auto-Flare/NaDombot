@@ -2,11 +2,13 @@ const logger = require('../utils/logger');
 const { Scenes } = require('telegraf');
 const { Homework } = require('../models');
 const scheduleService = require('../services/scheduleService');
-const { getMoscowNow, getCalendarDayOfWeek, parseCalendarDate } = require('../utils/moscowTime');
+const { getMoscowNow, getMoscowToday, getCalendarDayOfWeek, parseCalendarDate } = require('../utils/moscowTime');
 const { formatDate, getDayName } = require('../utils/dateUtils');
 const { getRecentLessonRows, buildQuickPickLabel } = require('../utils/recentLessons');
 const { getTagContext } = require('../utils/scheduleUtils');
-const { buildAudienceTag, isSubgroupOnlyChoice } = require('../utils/audience');
+const { buildAudienceTag, isSubgroupOnlyChoice, isVisibleWithScope } = require('../utils/audience');
+const { isMultiprofileEnabled } = require('../utils/settings');
+const { subjectsMatch } = require('../utils/subjectNormalizer');
 const {
   fetchExistingHomework,
   formatExistingHomeworkText,
@@ -45,6 +47,44 @@ async function resolveAudienceOpts(ctx) {
   } catch (_e) {
     return null;
   }
+}
+
+/**
+ * Доступ к уроку для записи ДЗ (P0): при включённом мультипрофиле урок обязан
+ * быть виден профилю, а без профиля — отказ (fail closed), чтобы поддельный
+ * callback не писал чужой аудитории.
+ * @param {object} ctx - Telegraf context
+ * @param {object} schedule - строка Schedule
+ * @returns {Promise<{ok: boolean, enabled: boolean, profile: object|null}>}
+ */
+async function checkScheduleAccess(ctx, schedule) {
+  // Fail-closed: ошибка чтения флага не должна открывать доступ.
+  let enabled = true;
+  try {
+    enabled = await isMultiprofileEnabled();
+  } catch (_e) {
+    enabled = true;
+  }
+  if (!enabled) return { ok: true, enabled, profile: null };
+  const profile = await resolveAudienceOpts(ctx);
+  const ok = !!profile && isVisibleWithScope(schedule, profile, enabled);
+  return { ok, enabled, profile };
+}
+
+/**
+ * Дата в окне пикера: завтра .. сегодня+14 московских календарных дней.
+ * Сравниваем локальные полудни (parseCalendarDate/getMoscowToday), чтобы
+ * host-TZ не сдвигал границу.
+ * @param {Date} date - локальный полдень календарной даты
+ * @param {Date} [now=new Date()] - «сейчас» для московской сегодняшней даты
+ * @returns {boolean}
+ */
+function isDateWithinPickerWindow(date, now = new Date()) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return false;
+  const today = getMoscowToday(now);
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 12, 0, 0, 0);
+  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 14, 12, 0, 0, 0);
+  return date.getTime() >= start.getTime() && date.getTime() <= end.getTime();
 }
 
 /**
@@ -109,6 +149,34 @@ function buildDateKeyboard(schedules, baseDate, isAll = false) {
 }
 
 /**
+ * Карта дат пикера: isoDate → scheduleIds всех вариантов этого дня (те же 14 дней,
+ * что в buildDateKeyboard). По ней hw_date проверяет, что пришёл вариант из
+ * показанного пикера, а не поддельный scheduleId.
+ * @param {Array} schedules - все Schedule по предмету
+ * @param {Date} baseDate - базовый Date (12:00) московской сегодняшней даты
+ * @returns {Object<string, Array<number>>}
+ */
+function buildDateScheduleMap(schedules, baseDate) {
+  const map = {};
+  for (let i = 1; i <= 14; i++) {
+    const d = new Date(baseDate);
+    d.setDate(baseDate.getDate() + i);
+
+    // d — календарная дата: день её собственных Y-M-D
+    const dayOfWeek = getCalendarDayOfWeek(d);
+    const matching = (schedules || [])
+      .filter((s) => s.dayOfWeek === dayOfWeek)
+      .sort((a, b) => a.lessonNumber - b.lessonNumber);
+
+    if (matching.length === 0) continue;
+
+    const isoDate = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    map[isoDate] = matching.map((s) => s.id);
+  }
+  return map;
+}
+
+/**
  * Человекочитаемая метка даты для пикера вариантов (F12): «Ср, 07.10», не ISO.
  * @param {string} isoDate - YYYY-MM-DD
  * @returns {string}
@@ -135,14 +203,22 @@ async function proceedWithScheduleDate(ctx, schedule, date) {
   ctx.wizard.state.scheduleId = schedule.id;
   ctx.wizard.state.date = date;
   ctx.wizard.state.selectedSchedule = schedule;
+  // Defensive: привязка к предмету выбранного урока, а не к тому, что остался в state.
+  ctx.wizard.state.subjectName = schedule.subjectName;
 
   const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-  let rows = [];
+  let rows;
   try {
-    rows = await fetchExistingHomework(schedule.id, dateStr);
+    rows = await fetchExistingHomework(schedule.id, dateStr, ctx.from && ctx.from.id);
   } catch (e) {
+    // Ошибка чтения — не «нет записей»: не показываем ложное «можно писать».
     logger.error('fetchExistingHomework', e.message || e);
-    rows = [];
+    await ctx.reply('❌ Не удалось проверить существующие записи. Попробуйте позже.', {
+      reply_markup: {
+        inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+      }
+    });
+    return ctx.scene.leave();
   }
   if (!rows || rows.length === 0) {
     ctx.wizard.state.pendingMode = 'add';
@@ -180,6 +256,8 @@ async function showDateVariantPicker(ctx, isoDate, matching) {
     tagCtx = null;
   }
   const humanDate = humanDateLabel(isoDate);
+  // P0: дата пикера фиксируется в state — callback обязан вернуть ровно её
+  ctx.wizard.state.pendingDate = isoDate;
   ctx.wizard.state.pendingVariants = matching.map((s) => s.id);
   // F11: различаются только подгруппой → явный вопрос «У кого именно?» с кнопками-учителями
   if (isSubgroupOnlyChoice(matching)) {
@@ -271,6 +349,10 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
 
       if (data.startsWith('quick:')) {
         const id = Number(data.split(':')[1]);
+        if (!Number.isInteger(id) || id <= 0) {
+          await ctx.answerCbQuery('❌ Урок не найден').catch(() => {});
+          return;
+        }
         let row;
         try {
           row = await scheduleService.findById(id);
@@ -279,7 +361,13 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
           row = null;
         }
         if (!row) {
-          await ctx.answerCbQuery('❌ Урок не найден');
+          await ctx.answerCbQuery('❌ Урок не найден').catch(() => {});
+          return;
+        }
+        // P0: поддельный quick-id не должен открывать чужой урок
+        const access = await checkScheduleAccess(ctx, row);
+        if (!access.ok) {
+          await ctx.answerCbQuery('❌ Урок недоступен').catch(() => {});
           return;
         }
         await ctx.answerCbQuery();
@@ -305,6 +393,8 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
           const [y, m, d] = isoDate.split('-').map(Number);
           const baseDate = new Date(y, m - 1, d, 12, 0, 0, 0);
           const isAll = await isWriteScopeAll(ctx);
+          // Привязка показанных дат к scheduleId: hw_date принимает только их.
+          ctx.wizard.state.dateScheduleIds = buildDateScheduleMap(schedules, baseDate);
           const keyboard = buildDateKeyboard(schedules, baseDate, isAll);
           if (!keyboard) {
             await ctx.reply(`❌ В ближайшие 2 недели нет уроков по предмету "${subjectName}".`, {
@@ -346,10 +436,46 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
         const isoDate = data.split(':')[1];
         const subjectName = ctx.wizard.state.subjectName;
         try {
-          const schedules = await scheduleService.findBySubjectNormalized(subjectName, await resolveAudienceOpts(ctx));
-          const date = parseCalendarDate(isoDate);
-      // date — календарная: день её собственных Y-M-D
-      const dayOfWeek = getCalendarDayOfWeek(date);
+          if (!subjectName) {
+            await ctx.reply('❌ Варианты не найдены. Выберите дату заново.');
+            return;
+          }
+          // Fail-closed: без профиля при включённом мультипрофиле пикер вариантов
+          // не показываем — иначе утекают чужие scheduleId/кабинеты/предметы.
+          let enabled = true;
+          try {
+            enabled = await isMultiprofileEnabled();
+          } catch (_e) {
+            enabled = true;
+          }
+          const audienceOpts = await resolveAudienceOpts(ctx);
+          if (enabled && (!audienceOpts || !audienceOpts.classId)) {
+            await ctx.reply('❌ Профиль не выбран. Чтобы выбрать вариант, выберите профиль.', {
+              reply_markup: {
+                inline_keyboard: [
+                  [{ text: '👋 Выбрать профиль', callback_data: 'select_profile' }],
+                  [{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]
+                ]
+              }
+            });
+            return ctx.scene.leave();
+          }
+          const schedules = await scheduleService.findBySubjectNormalized(subjectName, audienceOpts);
+          let date;
+          try {
+            date = parseCalendarDate(isoDate);
+          } catch (_dateErr) {
+            await ctx.reply('❌ Некорректная дата. Выберите дату заново.');
+            return;
+          }
+          // P0: пикер вариантов открываем только для дат окна завтра..+14,
+          // иначе он станет источником поддельного pendingDate для hw_variant.
+          if (!isDateWithinPickerWindow(date)) {
+            await ctx.reply('❌ Дата вне доступного диапазона. Выберите дату заново.');
+            return;
+          }
+          // date — календарная: день её собственных Y-M-D
+          const dayOfWeek = getCalendarDayOfWeek(date);
           const matching = (schedules || [])
             .filter((s) => s.dayOfWeek === dayOfWeek)
             .sort((a, b) => a.lessonNumber - b.lessonNumber);
@@ -373,6 +499,16 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
         const isoDate = parts[2];
         await ctx.answerCbQuery().catch(() => {});
         await dismissKeyboard(ctx);
+        // P0: id — положительное целое, дата обязана совпасть с показанным пикером,
+        // а вариант — быть из этого пикера. Иначе поддельный callback уводит запись.
+        if (!Number.isInteger(scheduleId) || scheduleId <= 0) {
+          await ctx.reply('❌ Вариант не найден. Попробуйте ещё раз.');
+          return;
+        }
+        if (ctx.wizard.state.pendingDate !== isoDate) {
+          await ctx.reply('❌ Вариант не найден. Попробуйте ещё раз.');
+          return;
+        }
         if (!(ctx.wizard.state.pendingVariants || []).includes(scheduleId)) {
           await ctx.reply('❌ Вариант не найден. Попробуйте ещё раз.');
           return;
@@ -383,8 +519,27 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
             await ctx.reply('❌ Урок не найден. Попробуйте ещё раз.');
             return;
           }
+          let date;
+          try {
+            date = parseCalendarDate(isoDate);
+          } catch (_dateErr) {
+            await ctx.reply('❌ Некорректная дата. Выберите дату заново.');
+            return;
+          }
+          if (schedule.dayOfWeek !== getCalendarDayOfWeek(date)) {
+            await ctx.reply('❌ Урок не соответствует выбранной дате. Выберите дату заново.');
+            return;
+          }
+          const access = await checkScheduleAccess(ctx, schedule);
+          if (!access.ok) {
+            await ctx.reply('❌ Урок недоступен. Выберите дату заново.', {
+              reply_markup: {
+                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+              }
+            });
+            return ctx.scene.leave();
+          }
           ctx.wizard.state.pendingVariants = null;
-          const date = parseCalendarDate(isoDate);
           await proceedWithScheduleDate(ctx, schedule, date);
           return;
         } catch (error) {
@@ -402,6 +557,15 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
         const scheduleId = Number(parts[2]);
 
         try {
+          if (!Number.isInteger(scheduleId) || scheduleId <= 0) {
+            await ctx.answerCbQuery();
+            await ctx.reply('❌ Урок не найден. Попробуйте ещё раз.', {
+              reply_markup: {
+                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+              }
+            });
+            return ctx.scene.leave();
+          }
           const schedule = await scheduleService.findById(scheduleId);
           if (!schedule) {
             await ctx.answerCbQuery();
@@ -412,28 +576,71 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
             });
             return ctx.scene.leave();
           }
-          // D4 quick-путь: выбранный урок должен быть виден профилю (при флаге)
-          try {
-            const { isMultiprofileEnabled } = require('../utils/settings');
-            const { isVisibleWithScope } = require('../utils/audience');
-            const audienceOpts = await resolveAudienceOpts(ctx);
-            const enabled = await isMultiprofileEnabled();
-            if (audienceOpts && enabled && !isVisibleWithScope(schedule, audienceOpts, enabled)) {
-              await ctx.answerCbQuery();
-              await ctx.reply('❌ Урок не найден. Попробуйте ещё раз.', {
-                reply_markup: {
-                  inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
-                }
-              });
-              return ctx.scene.leave();
-            }
-          } catch (_vis) {
-            void _vis;
+          // P0: fail closed — при флаге без профиля/невидимый урок не пропускаем
+          const access = await checkScheduleAccess(ctx, schedule);
+          if (!access.ok) {
+            await ctx.answerCbQuery();
+            await ctx.reply('❌ Урок недоступен. Выберите дату заново.', {
+              reply_markup: {
+                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+              }
+            });
+            return ctx.scene.leave();
           }
 
-          // Сохраняем выбор
-          const date = parseCalendarDate(isoDate);
-          // subjectName уже сохранён на этапе ввода предмета
+          // P0: строгая дата + будний день урока + окно пикера (завтра..сегодня+14)
+          let date;
+          try {
+            date = parseCalendarDate(isoDate);
+          } catch (_dateErr) {
+            await ctx.answerCbQuery();
+            await ctx.reply('❌ Некорректная дата. Выберите дату заново.', {
+              reply_markup: {
+                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+              }
+            });
+            return ctx.scene.leave();
+          }
+          if (schedule.dayOfWeek !== getCalendarDayOfWeek(date)) {
+            await ctx.answerCbQuery();
+            await ctx.reply('❌ Урок не соответствует выбранной дате. Выберите дату заново.', {
+              reply_markup: {
+                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+              }
+            });
+            return ctx.scene.leave();
+          }
+          if (!isDateWithinPickerWindow(date)) {
+            await ctx.answerCbQuery();
+            await ctx.reply('❌ Дата вне доступного диапазона. Выберите дату заново.', {
+              reply_markup: {
+                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+              }
+            });
+            return ctx.scene.leave();
+          }
+          // P0: scheduleId обязан быть из показанного пикера этой даты.
+          const dateScheduleIds = ctx.wizard.state.dateScheduleIds;
+          const pickedIds = dateScheduleIds && dateScheduleIds[isoDate];
+          if (!Array.isArray(pickedIds) || !pickedIds.includes(scheduleId)) {
+            await ctx.answerCbQuery();
+            await ctx.reply('❌ Вариант не найден. Выберите дату заново.', {
+              reply_markup: {
+                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+              }
+            });
+            return ctx.scene.leave();
+          }
+          // P0: урок обязан соответствовать предмету, для которого строили пикер.
+          if (!ctx.wizard.state.subjectName || !subjectsMatch(schedule.subjectName, ctx.wizard.state.subjectName)) {
+            await ctx.answerCbQuery();
+            await ctx.reply('❌ Урок не соответствует выбранному предмету. Выберите дату заново.', {
+              reply_markup: {
+                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+              }
+            });
+            return ctx.scene.leave();
+          }
 
           await ctx.answerCbQuery();
 
@@ -497,6 +704,8 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
       const baseDate = new Date(y, m - 1, d, 12, 0, 0, 0);
 
       const isAll = await isWriteScopeAll(ctx);
+      // Привязка показанных дат к scheduleId: hw_date принимает только их.
+      ctx.wizard.state.dateScheduleIds = buildDateScheduleMap(schedules, baseDate);
       const keyboard = buildDateKeyboard(schedules, baseDate, isAll);
 
       if (!keyboard) {
@@ -689,6 +898,10 @@ async function isWriteScopeAll(ctx) {
 
 module.exports = addHomeworkOnDateScene;
 module.exports.buildDateKeyboard = buildDateKeyboard;
+module.exports.buildDateScheduleMap = buildDateScheduleMap;
 module.exports.showDateVariantPicker = showDateVariantPicker;
 module.exports.humanDateLabel = humanDateLabel;
 module.exports.dismissKeyboard = dismissKeyboard;
+module.exports.isDateWithinPickerWindow = isDateWithinPickerWindow;
+module.exports.checkScheduleAccess = checkScheduleAccess;
+module.exports.proceedWithScheduleDate = proceedWithScheduleDate;

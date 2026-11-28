@@ -7,7 +7,6 @@ services:
     environment:
       BOT_TOKEN: ${BOT_TOKEN}
       ADMIN_ID: ${ADMIN_ID}
-      USE_SQLITE: "true"
       SQLITE_PATH: /app/data/db.sqlite
       NODE_ENV: ${NODE_ENV:-production}
       LOG_LEVEL: ${LOG_LEVEL:-warn}

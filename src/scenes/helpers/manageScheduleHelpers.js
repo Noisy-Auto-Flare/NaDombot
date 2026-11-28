@@ -7,8 +7,29 @@ const { validateTimeRange } = require('../../utils/lessonTimeValidator');
 const { cancelKeyboard, backKeyboard, lessonsManageKeyboard, adminBackKeyboard } = require('../../utils/keyboards');
 const { setQuickPickThreshold } = require('../../utils/quickPickSettings');
 const { normalizeSubject } = require('../../utils/subjectNormalizer');
+const { isAdmin, denyAdmin, requirePrivateChat } = require('../../middleware/isAdmin');
 
 const ROOM_PROMPT = 'В каком кабинете проходит урок? (отправьте номер, или \'-\' чтобы пропустить)';
+
+// Allowlist для payload событий в админ-панели: только безопасные символы
+// callback_data/команд, максимум 64 символа (как колонка user_events.payload).
+const SAFE_EVENT_PAYLOAD_RE = /^[a-zA-Z0-9_:/.-]{1,64}$/;
+
+/**
+ * Безопасное отображение payload события в панели пользователя.
+ * Для message текст не показываем вовсе (только метку 'message'), для
+ * callback/command — только allowlist-подобный идентификатор. Всё остальное
+ * (текст сообщений, JSON, персональные данные) → '…'.
+ * @param {string} type - тип события (message|callback|command)
+ * @param {unknown} payload - сохранённый payload события
+ * @returns {string} безопасная метка или '' если payload отсутствует
+ */
+function formatEventPayload(type, payload) {
+  if (String(type) === 'message') return 'message';
+  if (payload == null || payload === '') return '';
+  const text = String(payload);
+  return SAFE_EVENT_PAYLOAD_RE.test(text) ? text : '…';
+}
 
 function parseBellInput(text) {
   const t = String(text).trim();
@@ -570,6 +591,11 @@ async function handleQuickPickThreshold(ctx) {
 // ── Новые хендлеры: toggle multiprofile / classes / tracks / subgroups / stats ──
 
 async function handleToggleMultiprofile(ctx) {
+  // Defense-in-depth: даже при прямом вызове из сцены не-админ не меняет режим.
+  if (!isAdmin(ctx)) {
+    await denyAdmin(ctx);
+    return;
+  }
   try {
     const { getMultiprofileEnabled, setMultiprofileEnabled } = require('../../utils/settings');
     const current = await getMultiprofileEnabled();
@@ -767,6 +793,13 @@ async function handleSubgroupDelete(ctx) {
 }
 
 async function handleStats(ctx) {
+  // Defense-in-depth: статистика — админ-панель с PII (классы/подгруппы),
+  // в групповом чате не показываем и не отвечаем данными.
+  if (!isAdmin(ctx)) {
+    await denyAdmin(ctx);
+    return;
+  }
+  if (!(await requirePrivateChat(ctx))) return;
   try {
     const { getStatsSummary, getUserCountsByClass } = require('../../utils/userAnalytics');
     const summary = await getStatsSummary();
@@ -877,11 +910,11 @@ function formatEventTime(date) {
  * @param {number} [page=0]
  */
 async function handleUsersList(ctx, page = 0) {
-  const { isAdmin } = require('../../middleware/isAdmin');
   if (!isAdmin(ctx)) {
-    try { await ctx.answerCbQuery('❌ У вас нет прав администратора'); } catch (_e) { /* ignore */ }
+    await denyAdmin(ctx);
     return;
   }
+  if (!(await requirePrivateChat(ctx))) return;
   let targetPage = Number.isFinite(page) ? page : 0;
   if (ctx.callbackQuery && ctx.callbackQuery.data) {
     const data = ctx.callbackQuery.data;
@@ -965,11 +998,11 @@ async function handleUsersList(ctx, page = 0) {
  * @param {import('telegraf').Context} ctx
  */
 async function handleUserDetail(ctx) {
-  const { isAdmin } = require('../../middleware/isAdmin');
   if (!isAdmin(ctx)) {
-    try { await ctx.answerCbQuery('❌ У вас нет прав администратора'); } catch (_e) { /* ignore */ }
+    await denyAdmin(ctx);
     return;
   }
+  if (!(await requirePrivateChat(ctx))) return;
   try { await ctx.answerCbQuery().catch(() => {}); } catch (_e) { /* ignore */ }
 
   let userId = null;
@@ -1035,8 +1068,8 @@ async function handleUserDetail(ctx) {
     text += '\n\nПоследние 10 действий:\n';
     for (const ev of events) {
       const t = formatEventTime(ev.createdAt);
-      const payload = ev.payload ? String(ev.payload).slice(0, 40) : '';
-      const metaStr = payload ? `: ${payload}` : '';
+      const payloadLabel = formatEventPayload(ev.type, ev.payload);
+      const metaStr = payloadLabel ? `: ${payloadLabel}` : '';
       text += `- ${t} ${ev.type}${metaStr}\n`;
     }
   } else {
@@ -1052,6 +1085,10 @@ async function handleUserDetail(ctx) {
 }
 
 async function handleShowModes(ctx) {
+  if (!isAdmin(ctx)) {
+    await denyAdmin(ctx);
+    return;
+  }
   try {
     const { getHomeworkVisibility, getHomeworkVisibilityLabel } = require('../../utils/settings');
     const mode = await getHomeworkVisibility();
@@ -1071,10 +1108,18 @@ async function handleShowModes(ctx) {
 }
 
 async function handleLessonsMenu(ctx) {
+  if (!isAdmin(ctx)) {
+    await denyAdmin(ctx);
+    return;
+  }
   await ctx.reply('📚 Управление уроками\n\nВыберите действие:', lessonsManageKeyboard);
 }
 
 async function handleToggleHomeworkVisibility(ctx) {
+  if (!isAdmin(ctx)) {
+    await denyAdmin(ctx);
+    return;
+  }
   try {
     const { toggleHomeworkVisibility } = require('../../utils/settings');
     await toggleHomeworkVisibility();
@@ -1118,6 +1163,7 @@ module.exports = {
   handleLessonsMenu,
   handleToggleHomeworkVisibility,
   parseBellInput,
+  formatEventPayload,
   ROOM_PROMPT,
   promptAudienceClass,
   promptAudienceTrack,

@@ -109,7 +109,7 @@ describe('integration Schedule room persistence via service (f) alter:true keeps
   afterAll(async () => {
     // do not close shared sequelize here; keep open for other suites worker isolation
     // clean created schedules
-    try { await sequelize.sync({ force: true }); } catch {}
+    try { await sequelize.sync({ force: true }); } catch { /* cleanup best-effort */ }
   });
   test('create with room 304 find returns room', async () => {
     const created = await service.create({ dayOfWeek: 0, lessonNumber: 1, subjectName: 'Русский', room: '304' });

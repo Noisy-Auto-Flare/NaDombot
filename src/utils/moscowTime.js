@@ -114,15 +114,27 @@ function getMoscowToday(instant = new Date()) {
  * Parse 'YYYY-MM-DD' into a local noon Date (calendar-date safe).
  * `new Date('YYYY-MM-DD')` is UTC midnight and shifts headers/weekdays
  * depending on host TZ — always use this for callback isoDates.
+ * P0: строгий формат (ровно YYYY-MM-DD с нулями), месяц 1..12, день обязан
+ * существовать в этом месяце (round-trip через Date). Иначе — throw.
  * @param {string} isoDate - 'YYYY-MM-DD'
  * @returns {Date}
  */
 function parseCalendarDate(isoDate) {
-  const [y, m, d] = String(isoDate).split('-').map(Number);
-  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) {
+  const raw = typeof isoDate === 'string' ? isoDate : String(isoDate);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (!match) throw new Error(`Invalid calendar date: ${isoDate}`);
+  const y = Number(match[1]);
+  const m = Number(match[2]);
+  const d = Number(match[3]);
+  if (m < 1 || m > 12 || d < 1 || d > 31) {
     throw new Error(`Invalid calendar date: ${isoDate}`);
   }
-  return new Date(y, m - 1, d, 12, 0, 0, 0);
+  const date = new Date(y, m - 1, d, 12, 0, 0, 0);
+  // Round-trip: 2026-02-31 → 03.03.2026, 0000 год → 1900 — не совпадёт.
+  if (date.getFullYear() !== y || date.getMonth() !== m - 1 || date.getDate() !== d) {
+    throw new Error(`Invalid calendar date: ${isoDate}`);
+  }
+  return date;
 }
 
 /**

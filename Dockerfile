@@ -1,14 +1,14 @@
 # Используем официальный образ Node.js
-FROM node:20-alpine
+FROM node:22-alpine
 
 # Устанавливаем рабочую директорию
 WORKDIR /app
 
-# Копируем package.json и package-lock.json (если есть)
+# Копируем package.json и package-lock.json (lockfile обязателен для npm ci)
 COPY package*.json ./
 
-# Устанавливаем зависимости
-RUN npm install --omit=dev
+# Устанавливаем только прод-зависимости строго по lockfile
+RUN npm ci --omit=dev
 
 # Копируем остальные файлы приложения
 COPY . .

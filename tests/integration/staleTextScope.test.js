@@ -112,13 +112,29 @@ describe('G1: fallback протухших колбэков', () => {
 });
 
 describe('G2: текст вне сцен не молчит', () => {
-  test('совпадение с предметом: Нашёл + кнопки add_homework/меню', async () => {
+  test('совпадение с предметом (master OFF): Нашёл + кнопки add_homework/меню', async () => {
+    // Master OFF — единственный безопасный режим для text-fallback без профиля:
+    // при включённом мультипрофиле findNextLesson fail-closed (см. следующий тест).
+    await setMultiprofileEnabled(false);
+    try {
+      const { ctx, calls } = createMockCtx({ userId: READER, messageText: 'математикауникум' });
+      const consumed = await handleTextFallback(ctx);
+      expect(consumed).toBe(true);
+      expect(replyTexts(calls).join('\n')).toContain('Нашёл «МатематикаУникум»');
+      expect(replyButtons(calls)).toContain('add_homework');
+      expect(replyButtons(calls)).toContain('back_to_menu');
+    } finally {
+      await setMultiprofileEnabled(true);
+    }
+  });
+
+  test('мультипрофиль ON без профиля: text-fallback не резолвит предмет (fail closed)', async () => {
     const { ctx, calls } = createMockCtx({ userId: READER, messageText: 'математикауникум' });
     const consumed = await handleTextFallback(ctx);
     expect(consumed).toBe(true);
-    expect(replyTexts(calls).join('\n')).toContain('Нашёл «МатематикаУникум»');
-    expect(replyButtons(calls)).toContain('add_homework');
-    expect(replyButtons(calls)).toContain('back_to_menu');
+    const text = replyTexts(calls).join('\n');
+    expect(text).not.toContain('Нашёл');
+    expect(text).toContain('/start');
   });
   test('без совпадения: короткая подсказка с /start', async () => {
     const { ctx, calls } = createMockCtx({ userId: READER, messageText: 'абракадабра' });

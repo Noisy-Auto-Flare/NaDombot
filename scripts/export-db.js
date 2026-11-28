@@ -11,6 +11,7 @@
  */
 
 const path = require('path');
+const { QueryTypes } = require('sequelize');
 
 // .env и конфиг БД — относительно корня проекта (родитель scripts/)
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
@@ -38,6 +39,17 @@ async function run() {
   const users = await User.findAll({ order: [['userId']], raw: true });
   const userProfiles = await UserProfile.findAll({ order: [['userId']], raw: true });
   const userEvents = await UserEvent.findAll({ order: [['id']], raw: true });
+  // Ledger одноразовых миграций: без него restore заново прогонит деструктивные миграции.
+  // Если таблицы нет/нечитаема — секцию НЕ экспортируем (null), а не пустой массив:
+  // пустой массив при импорте означал бы осознанную замену ledger на пустой.
+  let dataMigrations = null;
+  try {
+    dataMigrations = await sequelize.query('SELECT id, appliedAt FROM data_migrations ORDER BY id', {
+      type: QueryTypes.SELECT
+    });
+  } catch (_e) {
+    dataMigrations = null;
+  }
 
   const out = {
     exportedAt: new Date().toISOString(),
@@ -50,7 +62,8 @@ async function run() {
     subgroups,
     users,
     userProfiles,
-    userEvents
+    userEvents,
+    ...(dataMigrations ? { dataMigrations } : {})
   };
 
   process.stdout.write(JSON.stringify(out, null, 2));
