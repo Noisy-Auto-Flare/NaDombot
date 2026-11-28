@@ -1,10 +1,6 @@
 const logger = require('../../utils/logger');
 const { getDayName } = require('../../utils/dateUtils');
-const {
-  formatMoscowDateTime,
-  formatMoscowDate,
-  formatMoscowTime: formatEventTime,
-} = require('../../utils/moscowTime');
+const { formatMoscowDateTime, formatMoscowDate, formatMoscowTime: formatEventTime } = require('../../utils/moscowTime');
 const scheduleService = require('../../services/scheduleService');
 const lessonTimeService = require('../../services/LessonTimeService');
 const { parseLessonInput, parseRoomInput } = require('../../utils/scheduleValidator');
@@ -14,7 +10,7 @@ const { setQuickPickThreshold } = require('../../utils/quickPickSettings');
 const { normalizeSubject } = require('../../utils/subjectNormalizer');
 const { isAdmin, denyAdmin, requirePrivateChat } = require('../../middleware/isAdmin');
 
-const ROOM_PROMPT = 'В каком кабинете проходит урок? (отправьте номер, или \'-\' чтобы пропустить)';
+const ROOM_PROMPT = "В каком кабинете проходит урок? (отправьте номер, или '-' чтобы пропустить)";
 
 // Allowlist для payload событий в админ-панели: только безопасные символы
 // callback_data/команд, максимум 64 символа (как колонка user_events.payload).
@@ -39,7 +35,8 @@ function formatEventPayload(type, payload) {
 function parseBellInput(text) {
   const t = String(text).trim();
   const normalized = t.replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
-  let start; let end;
+  let start;
+  let end;
   if (normalized.includes('-')) {
     const parts = normalized.split('-').map((p) => p.trim());
     [start, end] = parts;
@@ -67,7 +64,7 @@ async function handleEditSelect(ctx) {
     const roomInfo = schedule.room ? `, каб. ${schedule.room}` : '';
     await ctx.reply(
       `📝 Редактирование урока:\n\nТекущие данные:\nДень недели: ${getDayName(schedule.dayOfWeek)} (${schedule.dayOfWeek})\nНомер урока: ${schedule.lessonNumber}\nПредмет: ${schedule.subjectName}${roomInfo}\n\nВведите новые данные в формате:\n<день_недели> <номер_урока> <название_предмета>\n\nПример: 0 1 Математика\n\nДни недели: 0-Понедельник, 1-Вторник, 2-Среда, 3-Четверг, 4-Пятница, 5-Суббота, 6-Воскресенье`,
-      cancelKeyboard,
+      cancelKeyboard
     );
     ctx.wizard.state.action = 'edit';
   } catch (error) {
@@ -97,48 +94,62 @@ async function promptAudienceClass(ctx) {
     const { Class } = require('../../models');
     const classes = await Class.findAll({ order: [['id', 'ASC']] });
     if (classes.length === 0) {
-      await ctx.reply('🏫 Классов нет, используется класс по умолчанию 10А.\nВведите ID трека (например tech) или \'-\' чтобы пропустить:', cancelKeyboard);
+      await ctx.reply(
+        "🏫 Классов нет, используется класс по умолчанию 10А.\nВведите ID трека (например tech) или '-' чтобы пропустить:",
+        cancelKeyboard
+      );
       ctx.wizard.state.audience = { classId: '10А', trackId: null, subgroupId: null };
       ctx.wizard.state.action = 'add_audience_track';
       await promptAudienceTrack(ctx);
       return;
     }
-    const list = classes.map((c) => `${c.id} (${c.grade != null ? c.grade : '?'}${c.letter || ''}) ${c.enabled ? '✅' : '❌'}`).join('\n');
+    const list = classes
+      .map((c) => `${c.id} (${c.grade != null ? c.grade : '?'}${c.letter || ''}) ${c.enabled ? '✅' : '❌'}`)
+      .join('\n');
     const keyboard = {
       reply_markup: {
         inline_keyboard: [
           ...classes.map((c) => [{ text: c.id, callback_data: `audience_class_${c.id}` }]),
-          [{ text: '➖ Пропустить (10А)', callback_data: 'audience_class_skip' }],
-        ],
-      },
+          [{ text: '➖ Пропустить (10А)', callback_data: 'audience_class_skip' }]
+        ]
+      }
     };
-    await ctx.reply(`🏫 Выберите класс для урока:\n${list}\n\nОтправьте ID класса сообщением (например 10А) или выберите кнопкой:`, keyboard);
+    await ctx.reply(
+      `🏫 Выберите класс для урока:\n${list}\n\nОтправьте ID класса сообщением (например 10А) или выберите кнопкой:`,
+      keyboard
+    );
   } catch (e) {
     logger.error('promptAudienceClass error', e);
-    await ctx.reply('🏫 Введите ID класса (например 10А) или \'-\' для 10А:', cancelKeyboard);
+    await ctx.reply("🏫 Введите ID класса (например 10А) или '-' для 10А:", cancelKeyboard);
   }
 }
 
 async function promptAudienceTrack(ctx) {
   try {
-    const currentClassId = ctx.wizard.state.audience && ctx.wizard.state.audience.classId ? ctx.wizard.state.audience.classId : '10А';
+    const currentClassId =
+      ctx.wizard.state.audience && ctx.wizard.state.audience.classId ? ctx.wizard.state.audience.classId : '10А';
     const { Track } = require('../../models');
     const tracks = await Track.findAll({ where: { classId: currentClassId }, order: [['id', 'ASC']] });
-    const list = tracks.length ? tracks.map((t) => `${t.id} — ${t.name}${t.isCommon ? ' (общий)' : ''}`).join('\n') : 'Нет профилей для этого класса.';
+    const list = tracks.length
+      ? tracks.map((t) => `${t.id} — ${t.name}${t.isCommon ? ' (общий)' : ''}`).join('\n')
+      : 'Нет профилей для этого класса.';
     const keyboard = tracks.length
       ? {
-        reply_markup: {
-          inline_keyboard: [
-            ...tracks.map((t) => [{ text: t.name, callback_data: `audience_track_${t.id}` }]),
-            [{ text: '➖ Общий (без профиля)', callback_data: 'audience_track_skip' }],
-          ],
-        },
-      }
+          reply_markup: {
+            inline_keyboard: [
+              ...tracks.map((t) => [{ text: t.name, callback_data: `audience_track_${t.id}` }]),
+              [{ text: '➖ Общий (без профиля)', callback_data: 'audience_track_skip' }]
+            ]
+          }
+        }
       : cancelKeyboard;
-    await ctx.reply(`🧬 Выберите профиль для класса ${currentClassId}:\n${list}\n\nОтправьте ID профиля (например tech) или '-' чтобы сделать общим:`, keyboard);
+    await ctx.reply(
+      `🧬 Выберите профиль для класса ${currentClassId}:\n${list}\n\nОтправьте ID профиля (например tech) или '-' чтобы сделать общим:`,
+      keyboard
+    );
   } catch (e) {
     logger.error('promptAudienceTrack error', e);
-    await ctx.reply('🧬 Введите ID профиля или \'-\' чтобы пропустить:', cancelKeyboard);
+    await ctx.reply("🧬 Введите ID профиля или '-' чтобы пропустить:", cancelKeyboard);
   }
 }
 
@@ -150,22 +161,32 @@ async function promptAudienceSubgroup(ctx) {
     const subgroups = await Subgroup.findAll({ order: [['id', 'ASC']] });
     // Фильтруем по subject если возможно, но показываем все с пометкой
     const list = subgroups.length
-      ? subgroups.map((s) => `${s.id} — ${s.division || s.subject || '—'} — ${s.teacher || s.name || '—'} ${s.classId ? '(' + s.classId + ')' : '(все классы)'}`).join('\n')
+      ? subgroups
+          .map(
+            (s) =>
+              `${s.id} — ${s.division || s.subject || '—'} — ${s.teacher || s.name || '—'} ${s.classId ? '(' + s.classId + ')' : '(все классы)'}`
+          )
+          .join('\n')
       : 'Нет подгрупп.';
     const keyboard = subgroups.length
       ? {
-        reply_markup: {
-          inline_keyboard: [
-            ...subgroups.map((s) => [{ text: `${s.id} (${s.teacher || s.name || s.id})`, callback_data: `audience_subgroup_${s.id}` }]),
-            [{ text: '➖ Без подгруппы', callback_data: 'audience_subgroup_skip' }],
-          ],
-        },
-      }
+          reply_markup: {
+            inline_keyboard: [
+              ...subgroups.map((s) => [
+                { text: `${s.id} (${s.teacher || s.name || s.id})`, callback_data: `audience_subgroup_${s.id}` }
+              ]),
+              [{ text: '➖ Без подгруппы', callback_data: 'audience_subgroup_skip' }]
+            ]
+          }
+        }
       : cancelKeyboard;
-    await ctx.reply(`👩‍🏫 Выберите подгруппу (предмет урока: ${subject}):\n${list}\n\nОтправьте ID подгруппы (например belova) или '-' чтобы пропустить. Если подгруппа указана, её предмет должен совпадать с предметом урока.`, keyboard);
+    await ctx.reply(
+      `👩‍🏫 Выберите подгруппу (предмет урока: ${subject}):\n${list}\n\nОтправьте ID подгруппы (например belova) или '-' чтобы пропустить. Если подгруппа указана, её предмет должен совпадать с предметом урока.`,
+      keyboard
+    );
   } catch (e) {
     logger.error('promptAudienceSubgroup error', e);
-    await ctx.reply('👩‍🏫 Введите ID подгруппы или \'-\' чтобы пропустить:', cancelKeyboard);
+    await ctx.reply("👩‍🏫 Введите ID подгруппы или '-' чтобы пропустить:", cancelKeyboard);
   }
 }
 
@@ -226,17 +247,24 @@ async function handleAddAudienceTrack(ctx) {
       if (ctx.wizard.state.audience.trackId) {
         try {
           const { Track } = require('../../models');
-          const found = await Track.findOne({ where: { classId: ctx.wizard.state.audience.classId, id: ctx.wizard.state.audience.trackId } });
+          const found = await Track.findOne({
+            where: { classId: ctx.wizard.state.audience.classId, id: ctx.wizard.state.audience.trackId }
+          });
           if (!found) {
             // try global lookup
             const globalFound = await Track.findByPk(ctx.wizard.state.audience.trackId);
             if (!globalFound) {
-              await ctx.reply(`❌ Профиль не найден: ${ctx.wizard.state.audience.trackId}. Попробуйте ещё раз.`, cancelKeyboard);
+              await ctx.reply(
+                `❌ Профиль не найден: ${ctx.wizard.state.audience.trackId}. Попробуйте ещё раз.`,
+                cancelKeyboard
+              );
               ctx.wizard.state.action = 'add_audience_track';
               return;
             }
           }
-        } catch (_e) { void _e; }
+        } catch (_e) {
+          void _e;
+        }
       }
       ctx.wizard.state.action = 'add_audience_subgroup';
       await promptAudienceSubgroup(ctx);
@@ -298,7 +326,10 @@ async function handleAddAudienceSubgroup(ctx) {
       const { Subgroup } = require('../../models');
       const sg = await Subgroup.findByPk(subgroupId);
       if (!sg) {
-        await ctx.reply(`❌ Подгруппа не найдена: ${subgroupId}. Попробуйте ещё раз или '-' чтобы пропустить.`, cancelKeyboard);
+        await ctx.reply(
+          `❌ Подгруппа не найдена: ${subgroupId}. Попробуйте ещё раз или '-' чтобы пропустить.`,
+          cancelKeyboard
+        );
         return;
       }
       const pending = ctx.wizard.state.pending || ctx.wizard.state.pendingEdit;
@@ -309,7 +340,10 @@ async function handleAddAudienceSubgroup(ctx) {
         const subjNorm = normalizeSubject(subjectName);
         const isEnglishMatch = subNorm === 'английский' && subjNorm.includes('английский');
         if (subNorm !== subjNorm && !isEnglishMatch) {
-          await ctx.reply(`❌ Подгруппа ${sg.teacher || sg.name || sg.id} для предмета ${sg.subject}, а вы ввели ${subjectName}`, cancelKeyboard);
+          await ctx.reply(
+            `❌ Подгруппа ${sg.teacher || sg.name || sg.id} для предмета ${sg.subject}, а вы ввели ${subjectName}`,
+            cancelKeyboard
+          );
           return;
         }
       }
@@ -338,13 +372,17 @@ async function handleAddAudienceSubgroup(ctx) {
     const excludeId = isEdit ? ctx.wizard.state.editId : null;
     const existing = await scheduleService.isSlotTaken(dayOfWeek, lessonNumber, audience, excludeId);
     if (existing) {
-      await ctx.reply(`❌ Урок уже существует:\n${getDayName(dayOfWeek)}, ${lessonNumber} урок: ${existing.subjectName}\n\nИспользуйте удаление для изменения.`);
+      await ctx.reply(
+        `❌ Урок уже существует:\n${getDayName(dayOfWeek)}, ${lessonNumber} урок: ${existing.subjectName}\n\nИспользуйте удаление для изменения.`
+      );
       return ctx.wizard.back();
     }
   } catch (e) {
     if (e.message === 'SLOT_TAKEN') {
       const ex = e.existing;
-      await ctx.reply(`❌ Урок уже существует:\n${getDayName(ex.dayOfWeek)}, ${ex.lessonNumber} урок: ${ex.subjectName}\n\nИспользуйте удаление для изменения.`);
+      await ctx.reply(
+        `❌ Урок уже существует:\n${getDayName(ex.dayOfWeek)}, ${ex.lessonNumber} урок: ${ex.subjectName}\n\nИспользуйте удаление для изменения.`
+      );
       return ctx.wizard.back();
     }
     logger.error('slot check error', e);
@@ -385,16 +423,33 @@ async function handleAddRoom(ctx) {
   const { dayOfWeek, lessonNumber, subjectName } = pending;
   const audience = ctx.wizard.state.audience || { classId: '10А', trackId: null, subgroupId: null };
   try {
-    const created = await scheduleService.create({ dayOfWeek, lessonNumber, subjectName, room, classId: audience.classId, trackId: audience.trackId, subgroupId: audience.subgroupId });
+    const created = await scheduleService.create({
+      dayOfWeek,
+      lessonNumber,
+      subjectName,
+      room,
+      classId: audience.classId,
+      trackId: audience.trackId,
+      subgroupId: audience.subgroupId
+    });
     const roomSuffix = room ? ` — каб. ${room}` : '';
-    const audienceSuffix = audience.subgroupId ? ` [${audience.classId}/${audience.trackId || 'общий'}/${audience.subgroupId}]` : audience.trackId ? ` [${audience.classId}/${audience.trackId}]` : ` [${audience.classId}]`;
-    await ctx.reply(`✅ Урок успешно добавлен!\n\nID: ${created.id}\n${getDayName(dayOfWeek)}, ${lessonNumber} урок: ${subjectName}${roomSuffix}${audienceSuffix}`, backKeyboard);
+    const audienceSuffix = audience.subgroupId
+      ? ` [${audience.classId}/${audience.trackId || 'общий'}/${audience.subgroupId}]`
+      : audience.trackId
+        ? ` [${audience.classId}/${audience.trackId}]`
+        : ` [${audience.classId}]`;
+    await ctx.reply(
+      `✅ Урок успешно добавлен!\n\nID: ${created.id}\n${getDayName(dayOfWeek)}, ${lessonNumber} урок: ${subjectName}${roomSuffix}${audienceSuffix}`,
+      backKeyboard
+    );
     ctx.wizard.state.pending = null;
     ctx.wizard.state.audience = null;
     return ctx.wizard.back();
   } catch (error) {
     if (error.message === 'SLOT_TAKEN') {
-      await ctx.reply(`❌ Урок уже существует:\n${getDayName(dayOfWeek)}, ${lessonNumber} урок: ${error.existing.subjectName}\n\nИспользуйте удаление для изменения.`);
+      await ctx.reply(
+        `❌ Урок уже существует:\n${getDayName(dayOfWeek)}, ${lessonNumber} урок: ${error.existing.subjectName}\n\nИспользуйте удаление для изменения.`
+      );
       return ctx.wizard.back();
     }
     if (error.message === 'SUBGROUP_NOT_FOUND') {
@@ -406,7 +461,7 @@ async function handleAddRoom(ctx) {
       try {
         const { Subgroup } = require('../../models');
         const sg = audience.subgroupId ? await Subgroup.findByPk(audience.subgroupId) : null;
-        const teacher = sg ? (sg.teacher || sg.name || sg.id) : audience.subgroupId;
+        const teacher = sg ? sg.teacher || sg.name || sg.id : audience.subgroupId;
         const subj = sg ? sg.subject : 'unknown';
         await ctx.reply(`❌ Подгруппа ${teacher} для предмета ${subj}, а вы ввели ${subjectName}`, cancelKeyboard);
       } catch (_e) {
@@ -465,14 +520,31 @@ async function handleEditRoom(ctx) {
   const { dayOfWeek, lessonNumber, subjectName } = pending;
   const audience = ctx.wizard.state.audience || {};
   try {
-    const schedule = await scheduleService.update(editId, { dayOfWeek, lessonNumber, subjectName, room, classId: audience.classId, trackId: audience.trackId, subgroupId: audience.subgroupId });
+    const schedule = await scheduleService.update(editId, {
+      dayOfWeek,
+      lessonNumber,
+      subjectName,
+      room,
+      classId: audience.classId,
+      trackId: audience.trackId,
+      subgroupId: audience.subgroupId
+    });
     if (!schedule) {
       await ctx.reply('❌ Урок не найден.');
       return ctx.wizard.back();
     }
     const roomSuffix = room ? ` — каб. ${room}` : '';
-    const audienceSuffix = audience.subgroupId ? ` [${audience.classId}/${audience.trackId || 'общий'}/${audience.subgroupId}]` : audience.trackId ? ` [${audience.classId}/${audience.trackId}]` : audience.classId ? ` [${audience.classId}]` : '';
-    await ctx.reply(`✅ Урок успешно отредактирован!\n\nID: ${schedule.id}\n${getDayName(dayOfWeek)}, ${lessonNumber} урок: ${subjectName}${roomSuffix}${audienceSuffix}`, backKeyboard);
+    const audienceSuffix = audience.subgroupId
+      ? ` [${audience.classId}/${audience.trackId || 'общий'}/${audience.subgroupId}]`
+      : audience.trackId
+        ? ` [${audience.classId}/${audience.trackId}]`
+        : audience.classId
+          ? ` [${audience.classId}]`
+          : '';
+    await ctx.reply(
+      `✅ Урок успешно отредактирован!\n\nID: ${schedule.id}\n${getDayName(dayOfWeek)}, ${lessonNumber} урок: ${subjectName}${roomSuffix}${audienceSuffix}`,
+      backKeyboard
+    );
     ctx.wizard.state.pendingEdit = null;
     ctx.wizard.state.audience = null;
     return ctx.wizard.back();
@@ -482,7 +554,10 @@ async function handleEditRoom(ctx) {
       return ctx.wizard.back();
     }
     if (error.message === 'SLOT_TAKEN') {
-      await ctx.reply(`❌ Этот слот уже занят другим уроком:\n${getDayName(dayOfWeek)}, ${lessonNumber} урок: ${error.existing.subjectName}\n\nВыберите другой слот.`, cancelKeyboard);
+      await ctx.reply(
+        `❌ Этот слот уже занят другим уроком:\n${getDayName(dayOfWeek)}, ${lessonNumber} урок: ${error.existing.subjectName}\n\nВыберите другой слот.`,
+        cancelKeyboard
+      );
       return;
     }
     if (error.message === 'SUBGROUP_NOT_FOUND') {
@@ -493,7 +568,7 @@ async function handleEditRoom(ctx) {
       try {
         const { Subgroup } = require('../../models');
         const sg = audience.subgroupId ? await Subgroup.findByPk(audience.subgroupId) : null;
-        const teacher = sg ? (sg.teacher || sg.name || sg.id) : audience.subgroupId;
+        const teacher = sg ? sg.teacher || sg.name || sg.id : audience.subgroupId;
         const subj = sg ? sg.subject : 'unknown';
         await ctx.reply(`❌ Подгруппа ${teacher} для предмета ${subj}, а вы ввели ${subjectName}`, cancelKeyboard);
       } catch (_e) {
@@ -623,8 +698,13 @@ async function handleClassList(ctx) {
       await ctx.reply('🏫 Классов пока нет.', backKeyboard);
       return ctx.wizard.back();
     }
-    const lines = classes.map((c) => `ID: ${c.id} (${c.grade != null ? c.grade : '?'}${c.letter || ''}) ${c.enabled ? '✅' : '❌'}`);
-    await ctx.reply(`🏫 Классы:\n${lines.join('\n')}\n\nДля добавления отправьте: "<ID>" или "<grade> <letter> [enabled]"\nПример: 11Б или 11 Б true\nДля удаления: отправьте ID класса.`, backKeyboard);
+    const lines = classes.map(
+      (c) => `ID: ${c.id} (${c.grade != null ? c.grade : '?'}${c.letter || ''}) ${c.enabled ? '✅' : '❌'}`
+    );
+    await ctx.reply(
+      `🏫 Классы:\n${lines.join('\n')}\n\nДля добавления отправьте: "<ID>" или "<grade> <letter> [enabled]"\nПример: 11Б или 11 Б true\nДля удаления: отправьте ID класса.`,
+      backKeyboard
+    );
     // stay on same action to allow add/delete via next message
     ctx.wizard.state.action = 'classes_list';
   } catch (e) {
@@ -644,7 +724,10 @@ async function handleClassAdd(ctx) {
   try {
     const classService = require('../../services/classService');
     const created = await classService.create(text);
-    await ctx.reply(`✅ Класс создан: ${created.id} (${created.grade != null ? created.grade : ''}${created.letter || ''}) ${created.enabled ? '✅' : '❌'}`, backKeyboard);
+    await ctx.reply(
+      `✅ Класс создан: ${created.id} (${created.grade != null ? created.grade : ''}${created.letter || ''}) ${created.enabled ? '✅' : '❌'}`,
+      backKeyboard
+    );
     return ctx.wizard.back();
   } catch (e) {
     if (e.message === 'SLOT_TAKEN') {
@@ -678,13 +761,21 @@ async function handleClassDelete(ctx) {
 async function handleTrackList(ctx) {
   try {
     const { Track } = require('../../models');
-    const tracks = await Track.findAll({ order: [['classId', 'ASC'], ['id', 'ASC']] });
+    const tracks = await Track.findAll({
+      order: [
+        ['classId', 'ASC'],
+        ['id', 'ASC']
+      ]
+    });
     if (tracks.length === 0) {
       await ctx.reply('🧬 Профилей пока нет.', backKeyboard);
       return ctx.wizard.back();
     }
     const lines = tracks.map((t) => `ID: ${t.id} — ${t.classId} — ${t.name}${t.isCommon ? ' (общий)' : ''}`);
-    await ctx.reply(`🧬 Профили:\n${lines.join('\n')}\n\nДля добавления: "<classId> <trackId> <название>"\nПример: 10А tech Тех. профиль\nДля удаления: "<classId> <trackId>"`, backKeyboard);
+    await ctx.reply(
+      `🧬 Профили:\n${lines.join('\n')}\n\nДля добавления: "<classId> <trackId> <название>"\nПример: 10А tech Тех. профиль\nДля удаления: "<classId> <trackId>"`,
+      backKeyboard
+    );
     ctx.wizard.state.action = 'tracks_list';
   } catch (e) {
     logger.error('handleTrackList error', e);
@@ -742,13 +833,24 @@ async function handleTrackDelete(ctx) {
 async function handleSubgroupList(ctx) {
   try {
     const { Subgroup } = require('../../models');
-    const subs = await Subgroup.findAll({ order: [['subject', 'ASC'], ['id', 'ASC']] });
+    const subs = await Subgroup.findAll({
+      order: [
+        ['subject', 'ASC'],
+        ['id', 'ASC']
+      ]
+    });
     if (subs.length === 0) {
       await ctx.reply('👩‍🏫 Подгрупп пока нет.', backKeyboard);
       return ctx.wizard.back();
     }
-    const lines = subs.map((s) => `ID: ${s.id} — ${s.division || s.subject || '—'} — ${s.teacher || s.name || '—'} ${s.classId ? '(' + s.classId + ')' : '(все)'} ${s.active ? '✅' : '❌'}`);
-    await ctx.reply(`👩‍🏫 Подгруппы:\n${lines.join('\n')}\n\nДля добавления: "<предмет> <id> <учитель> [classId]"\nПример: английский belova Белова 10А\nДля удаления: отправьте ID подгруппы.`, backKeyboard);
+    const lines = subs.map(
+      (s) =>
+        `ID: ${s.id} — ${s.division || s.subject || '—'} — ${s.teacher || s.name || '—'} ${s.classId ? '(' + s.classId + ')' : '(все)'} ${s.active ? '✅' : '❌'}`
+    );
+    await ctx.reply(
+      `👩‍🏫 Подгруппы:\n${lines.join('\n')}\n\nДля добавления: "<предмет> <id> <учитель> [classId]"\nПример: английский belova Белова 10А\nДля удаления: отправьте ID подгруппы.`,
+      backKeyboard
+    );
     ctx.wizard.state.action = 'subgroups_list';
   } catch (e) {
     logger.error('handleSubgroupList error', e);
@@ -766,7 +868,10 @@ async function handleSubgroupAdd(ctx) {
   try {
     const subgroupService = require('../../services/subgroupService');
     const created = await subgroupService.create(text);
-    await ctx.reply(`✅ Подгруппа создана: ${created.id} — ${created.division} — ${created.teacher || created.name || '—'}`, backKeyboard);
+    await ctx.reply(
+      `✅ Подгруппа создана: ${created.id} — ${created.division} — ${created.teacher || created.name || '—'}`,
+      backKeyboard
+    );
     return ctx.wizard.back();
   } catch (e) {
     if (e.message === 'SLOT_TAKEN') {
@@ -810,9 +915,12 @@ async function handleStats(ctx) {
     const summary = await getStatsSummary();
     const byClassExtra = await getUserCountsByClass().catch(() => []);
     const total = summary.totalUsers;
-    const classParts = (summary.byClass && summary.byClass.length)
-      ? summary.byClass.map((c) => `${c.classId}:${c.count}`).join(', ')
-      : (byClassExtra.length ? byClassExtra.map((c) => `${c.classId}:${c.count}`).join(', ') : '—');
+    const classParts =
+      summary.byClass && summary.byClass.length
+        ? summary.byClass.map((c) => `${c.classId}:${c.count}`).join(', ')
+        : byClassExtra.length
+          ? byClassExtra.map((c) => `${c.classId}:${c.count}`).join(', ')
+          : '—';
     // subgroup counts map teacher names via Subgroup
     let subgroupLabel = '';
     try {
@@ -820,7 +928,9 @@ async function handleStats(ctx) {
       const subs = await Subgroup.findAll();
       const subMap = new Map(subs.map((s) => [s.id, s.teacher || s.name || s.id]));
       if (summary.bySubgroup && summary.bySubgroup.length) {
-        subgroupLabel = summary.bySubgroup.map((s) => `${subMap.get(s.subgroupId) || s.subgroupId} ${s.count}`).join('/');
+        subgroupLabel = summary.bySubgroup
+          .map((s) => `${subMap.get(s.subgroupId) || s.subgroupId} ${s.count}`)
+          .join('/');
       } else {
         subgroupLabel = '0';
       }
@@ -861,7 +971,11 @@ async function handleUsersList(ctx, page = 0) {
     }
   }
   if (targetPage < 0) targetPage = 0;
-  try { await ctx.answerCbQuery().catch(() => {}); } catch (_e) { /* ignore */ }
+  try {
+    await ctx.answerCbQuery().catch(() => {});
+  } catch (_e) {
+    /* ignore */
+  }
 
   const { getAllUsersWithProfile, getUsersPaginated } = require('../../utils/userAnalytics');
   const { User } = require('../../models');
@@ -879,7 +993,11 @@ async function handleUsersList(ctx, page = 0) {
   }
 
   let total = 0;
-  try { total = await User.count(); } catch (_e) { total = users.length; }
+  try {
+    total = await User.count();
+  } catch (_e) {
+    total = users.length;
+  }
 
   if (users.length === 0 && targetPage === 0) {
     await ctx.reply('📊 Пользователей пока нет.', adminBackKeyboard);
@@ -890,22 +1008,22 @@ async function handleUsersList(ctx, page = 0) {
       reply_markup: {
         inline_keyboard: [
           [{ text: '◀️ Назад', callback_data: `users_page:${targetPage - 1}` }],
-          [{ text: '🔙 Назад', callback_data: 'admin_back' }],
-        ],
-      },
+          [{ text: '🔙 Назад', callback_data: 'admin_back' }]
+        ]
+      }
     });
     return;
   }
 
-  const hasNext = (offset + users.length) < total;
+  const hasNext = offset + users.length < total;
   const hasPrev = targetPage > 0;
 
   let text = `📊 Пользователи (стр. ${targetPage + 1}, всего ${total}):\n\n`;
   for (const u of users) {
     const p = u.profile || null;
-    const classId = p ? p.classId : (u.classId || '—');
-    const trackId = p ? (p.trackId || '—') : (u.trackId || '—');
-    const subgroupId = p ? (p.subgroupId || '—') : (u.subgroupId || '—');
+    const classId = p ? p.classId : u.classId || '—';
+    const trackId = p ? p.trackId || '—' : u.trackId || '—';
+    const subgroupId = p ? p.subgroupId || '—' : u.subgroupId || '—';
     const audience = `${classId}/${trackId}/${subgroupId}`;
     const uname = u.username ? `@${u.username} ` : '';
     const name = [u.firstName, u.lastName].filter(Boolean).join(' ') || '—';
@@ -915,7 +1033,7 @@ async function handleUsersList(ctx, page = 0) {
 
   const keyboard = [];
   for (const u of users) {
-    const label = `${u.userId} ${u.username ? '@' + u.username : (u.firstName || '')}`.trim().slice(0, 32);
+    const label = `${u.userId} ${u.username ? '@' + u.username : u.firstName || ''}`.trim().slice(0, 32);
     keyboard.push([{ text: label, callback_data: `user_detail:${u.userId}:${targetPage}` }]);
   }
   const navRow = [];
@@ -938,7 +1056,11 @@ async function handleUserDetail(ctx) {
     return;
   }
   if (!(await requirePrivateChat(ctx))) return;
-  try { await ctx.answerCbQuery().catch(() => {}); } catch (_e) { /* ignore */ }
+  try {
+    await ctx.answerCbQuery().catch(() => {});
+  } catch (_e) {
+    /* ignore */
+  }
 
   let userId = null;
   let page = 0;
@@ -972,21 +1094,26 @@ async function handleUserDetail(ctx) {
   }
   if (!detail || !detail.user) {
     await ctx.reply(`❌ Пользователь ${userId} не найден.`, {
-      reply_markup: { inline_keyboard: [[{ text: '🔙 К списку', callback_data: `users_page:${page}` }], [{ text: '🔙 Назад', callback_data: 'admin_back' }]] },
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: '🔙 К списку', callback_data: `users_page:${page}` }],
+          [{ text: '🔙 Назад', callback_data: 'admin_back' }]
+        ]
+      }
     });
     return;
   }
   const { user, profile, events } = detail;
   const p = profile || user.profile || null;
-  const classId = p ? p.classId : (user.classId || '—');
-  const trackId = p ? (p.trackId || '—') : (user.trackId || '—');
+  const classId = p ? p.classId : user.classId || '—';
+  const trackId = p ? p.trackId || '—' : user.trackId || '—';
   let teacherLabel = '—';
   const subgroupId = p ? p.subgroupId : user.subgroupId;
   if (subgroupId) {
     try {
       const { Subgroup } = require('../../models');
       const sg = await Subgroup.findByPk(subgroupId);
-      teacherLabel = sg ? (sg.teacher || sg.name || sg.id) : subgroupId;
+      teacherLabel = sg ? sg.teacher || sg.name || sg.id : subgroupId;
     } catch (_e) {
       teacherLabel = subgroupId;
     }
@@ -995,7 +1122,7 @@ async function handleUserDetail(ctx) {
   const nameLine = [user.firstName, user.lastName].filter(Boolean).join(' ') || '—';
   const firstSeen = user.firstSeenAt ? formatMoscowDate(user.firstSeenAt) : '—';
   const lastSeen = user.lastSeenAt ? formatMoscowDateTime(user.lastSeenAt) : '—';
-  const actionsCount = user.interactionCount != null ? user.interactionCount : (events ? events.length : 0);
+  const actionsCount = user.interactionCount != null ? user.interactionCount : events ? events.length : 0;
 
   let text = `👤 ID: ${user.userId}\n${usernameLine}\nИмя: ${nameLine}\nКласс: ${classId}\nПрофиль: ${trackId}\nУчитель: ${teacherLabel}\nПервый вход: ${firstSeen}\nПоследний: ${lastSeen}\nДействий: ${actionsCount}`;
 
@@ -1013,7 +1140,7 @@ async function handleUserDetail(ctx) {
 
   const keyboard = [
     [{ text: '🔙 К списку', callback_data: `users_page:${page}` }],
-    [{ text: '🔙 Назад', callback_data: 'admin_back' }],
+    [{ text: '🔙 Назад', callback_data: 'admin_back' }]
   ];
 
   await ctx.reply(text, { reply_markup: { inline_keyboard: keyboard } });
@@ -1032,9 +1159,9 @@ async function handleShowModes(ctx) {
       reply_markup: {
         inline_keyboard: [
           [{ text: `👥 Переключить: ${label}`, callback_data: 'toggle_hw_visibility' }],
-          [{ text: '🔙 Назад', callback_data: 'admin_back' }],
-        ],
-      },
+          [{ text: '🔙 Назад', callback_data: 'admin_back' }]
+        ]
+      }
     });
   } catch (e) {
     logger.error('handleShowModes error', e);
@@ -1102,5 +1229,5 @@ module.exports = {
   ROOM_PROMPT,
   promptAudienceClass,
   promptAudienceTrack,
-  promptAudienceSubgroup,
+  promptAudienceSubgroup
 };

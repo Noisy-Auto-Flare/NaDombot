@@ -80,7 +80,9 @@ bot.on('text', async (ctx, next) => {
   } catch (_e) {
     try {
       await next();
-    } catch (_e2) { void _e2; }
+    } catch (_e2) {
+      void _e2;
+    }
   }
 });
 bot.action('current_lesson', handleCurrentLesson);
@@ -215,9 +217,7 @@ async function startBot() {
     // запуск небезопасен.
     const synced = await syncDatabase();
     if (synced !== true) {
-      logger.error(
-        `❌ Синхронизация базы данных не удалась (результат: ${String(synced)}). Запуск бота остановлен.`
-      );
+      logger.error(`❌ Синхронизация базы данных не удалась (результат: ${String(synced)}). Запуск бота остановлен.`);
       process.exit(1);
       return;
     }

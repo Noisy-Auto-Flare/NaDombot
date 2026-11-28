@@ -48,8 +48,8 @@ async function findAll() {
   return Schedule.findAll({
     order: [
       ['dayOfWeek', 'ASC'],
-      ['lessonNumber', 'ASC'],
-    ],
+      ['lessonNumber', 'ASC']
+    ]
   });
 }
 
@@ -71,9 +71,7 @@ async function isSlotTaken(dayOfWeek, lessonNumber, audienceOrExcludeId = null, 
     audienceOrExcludeId != null &&
     typeof audienceOrExcludeId === 'object' &&
     !Array.isArray(audienceOrExcludeId) &&
-    ('classId' in audienceOrExcludeId ||
-      'trackId' in audienceOrExcludeId ||
-      'subgroupId' in audienceOrExcludeId)
+    ('classId' in audienceOrExcludeId || 'trackId' in audienceOrExcludeId || 'subgroupId' in audienceOrExcludeId)
   ) {
     audience = audienceOrExcludeId;
     exclude = excludeId;
@@ -144,8 +142,7 @@ async function findBySubjectNormalized(input, options = null, maybeDayOfWeek = n
   if (typeof options === 'number') {
     dayOfWeek = options;
   } else if (options && typeof options === 'object') {
-    const hasAudience =
-      'classId' in options || 'trackId' in options || 'subgroupId' in options;
+    const hasAudience = 'classId' in options || 'trackId' in options || 'subgroupId' in options;
     if (hasAudience) {
       audience = {
         classId: options.classId,
@@ -169,8 +166,8 @@ async function findBySubjectNormalized(input, options = null, maybeDayOfWeek = n
   const all = await Schedule.findAll({
     order: [
       ['dayOfWeek', 'ASC'],
-      ['lessonNumber', 'ASC'],
-    ],
+      ['lessonNumber', 'ASC']
+    ]
   });
   let filtered = all.filter((s) => subjectsMatch(s.subjectName, input));
   if (dayOfWeek != null) {
@@ -190,7 +187,15 @@ async function findBySubjectNormalized(input, options = null, maybeDayOfWeek = n
   return filtered;
 }
 
-async function create({ dayOfWeek, lessonNumber, subjectName, room, classId = '10А', trackId = null, subgroupId = null }) {
+async function create({
+  dayOfWeek,
+  lessonNumber,
+  subjectName,
+  room,
+  classId = '10А',
+  trackId = null,
+  subgroupId = null
+}) {
   const cleanSubject = sanitizeSubjectForDisplay(subjectName);
   const cleanRoom = sanitizeRoom(room);
   const cleanClassId = sanitizeClassId(classId);
@@ -261,8 +266,7 @@ async function update(id, data) {
   const effectiveTrackId = data.trackId !== undefined ? sanitizeTrackId(data.trackId) : schedule.trackId;
   const effectiveSubgroupId = data.subgroupId !== undefined ? sanitizeSubgroupId(data.subgroupId) : schedule.subgroupId;
 
-  const hasAudienceChange =
-    data.classId !== undefined || data.trackId !== undefined || data.subgroupId !== undefined;
+  const hasAudienceChange = data.classId !== undefined || data.trackId !== undefined || data.subgroupId !== undefined;
   const hasPositionChange = data.dayOfWeek != null || data.lessonNumber != null;
 
   if (hasAudienceChange || hasPositionChange) {
@@ -363,5 +367,5 @@ module.exports = {
   deleteWithHomework,
   // exposed for testing / reuse
   _sanitizeSubjectForDisplay: sanitizeSubjectForDisplay,
-  _sanitizeRoom: sanitizeRoom,
+  _sanitizeRoom: sanitizeRoom
 };

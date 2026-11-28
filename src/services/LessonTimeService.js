@@ -1,8 +1,5 @@
 const LessonTime = require('../models/LessonTime');
-const {
-  validateLessonNumber,
-  validateTimeRange,
-} = require('../utils/lessonTimeValidator');
+const { validateLessonNumber, validateTimeRange } = require('../utils/lessonTimeValidator');
 
 /**
  * Find all ordered by lessonNumber ASC
@@ -32,10 +29,7 @@ async function upsert(lessonNumber, startTime, endTime) {
   validateLessonNumber(lessonNumber);
   validateTimeRange(startTime, endTime);
 
-  const [record] = await LessonTime.upsert(
-    { lessonNumber, startTime, endTime },
-    { conflictFields: ['lessonNumber'] }
-  );
+  const [record] = await LessonTime.upsert({ lessonNumber, startTime, endTime }, { conflictFields: ['lessonNumber'] });
 
   // Sequelize sqlite upsert returns [instance, created] or instance depending on version
   // Ensure we return the instance; if array, first element is instance
@@ -63,5 +57,5 @@ module.exports = {
   findAllOrdered,
   findByLessonNumber,
   upsert,
-  getBellScheduleMap,
+  getBellScheduleMap
 };

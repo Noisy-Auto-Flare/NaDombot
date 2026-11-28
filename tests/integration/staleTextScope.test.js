@@ -45,22 +45,42 @@ beforeAll(async () => {
 
   // Quick-pick ряды понедельника: один предмет, два трека
   await scheduleService.create({
-    dayOfWeek: 0, lessonNumber: 2, subjectName: 'ИнформатикаНаблюд', room: '1058',
-    classId: '10А', trackId: 'tech', subgroupId: null
+    dayOfWeek: 0,
+    lessonNumber: 2,
+    subjectName: 'ИнформатикаНаблюд',
+    room: '1058',
+    classId: '10А',
+    trackId: 'tech',
+    subgroupId: null
   });
   await scheduleService.create({
-    dayOfWeek: 0, lessonNumber: 2, subjectName: 'ИнформатикаНаблюд', room: '2040',
-    classId: '10А', trackId: 'soc', subgroupId: null
+    dayOfWeek: 0,
+    lessonNumber: 2,
+    subjectName: 'ИнформатикаНаблюд',
+    room: '2040',
+    classId: '10А',
+    trackId: 'soc',
+    subgroupId: null
   });
   // Текст-фолбэк: уникальный предмет
   await scheduleService.create({
-    dayOfWeek: 2, lessonNumber: 1, subjectName: 'МатематикаУникум', room: '304',
-    classId: '10А', trackId: null, subgroupId: null
+    dayOfWeek: 2,
+    lessonNumber: 1,
+    subjectName: 'МатематикаУникум',
+    room: '304',
+    classId: '10А',
+    trackId: null,
+    subgroupId: null
   });
   // Current-lesson: единственный soc-ряд сегодня (любой статус упомянет предмет)
   await scheduleService.create({
-    dayOfWeek: today, lessonNumber: 5, subjectName: 'СоцКанарейка', room: '2040',
-    classId: '10А', trackId: 'soc', subgroupId: null
+    dayOfWeek: today,
+    lessonNumber: 5,
+    subjectName: 'СоцКанарейка',
+    room: '2040',
+    classId: '10А',
+    trackId: 'soc',
+    subgroupId: null
   });
 
   await User.create({ userId: OBSERVER, firstName: 'Obs', username: 'obs' });

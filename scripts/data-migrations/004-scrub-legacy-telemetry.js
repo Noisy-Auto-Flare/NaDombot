@@ -31,10 +31,7 @@ async function up({ sequelize, transaction }) {
   );
 
   // 3) users.lastAction репопулируется безопасно новыми событиями.
-  await sequelize.query(
-    'UPDATE users SET lastAction = NULL WHERE lastAction IS NOT NULL',
-    { transaction }
-  );
+  await sequelize.query('UPDATE users SET lastAction = NULL WHERE lastAction IS NOT NULL', { transaction });
 
   logger.info('✅ Миграция 004: legacy-содержимое сообщений вычищено из телеметрии');
 }

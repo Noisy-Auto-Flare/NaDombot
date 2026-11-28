@@ -96,7 +96,7 @@ async function getWriteScope(ctx) {
   } catch (_e) {
     enabled = true;
   }
-  const scope = !enabled ? 'all' : (profile && profile.scope === 'all' ? 'all' : 'own');
+  const scope = !enabled ? 'all' : profile && profile.scope === 'all' ? 'all' : 'own';
   return { enabled, scope, profile };
 }
 
@@ -508,7 +508,7 @@ const addHomeworkScene = new Scenes.WizardScene(
         });
         if (res.ok) {
           // date — календарная: день её собственных Y-M-D
-    const dayOfWeek = getCalendarDayOfWeek(date);
+          const dayOfWeek = getCalendarDayOfWeek(date);
           await ctx.reply(
             `✅ Домашнее задание заменено!\n\n` +
               `📅 ${getDayName(dayOfWeek)}, ${formatDate(date)}\n` +
@@ -569,7 +569,7 @@ const addHomeworkScene = new Scenes.WizardScene(
       }
 
       // date — календарная: день её собственных Y-M-D
-    const dayOfWeek = getCalendarDayOfWeek(date);
+      const dayOfWeek = getCalendarDayOfWeek(date);
       await ctx.reply(
         `✅ Домашнее задание успешно добавлено!\n\n` +
           `📅 ${getDayName(dayOfWeek)}, ${formatDate(date)}\n` +

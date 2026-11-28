@@ -15,42 +15,45 @@ const DRY = !process.argv.includes('--yes');
 
 function expandSubject(raw) {
   const map = {
-    'геометр': 'геометрия',
-    'биолог': 'биология',
-    'географ': 'география',
-    'литер': 'литература',
+    геометр: 'геометрия',
+    биолог: 'биология',
+    географ: 'география',
+    литер: 'литература',
     'физ культ': 'физкультура',
     'физ спТ': 'физика спец',
     'рус спС': 'русский спец',
-    'англ': 'английский',
-    'инфТ': 'информатика',
-    'инфС': 'информатика',
-    'инф': 'информатика',
-    'общС': 'обществознание',
-    'общТ': 'обществознание',
-    'общ': 'обществознание',
+    англ: 'английский',
+    инфТ: 'информатика',
+    инфС: 'информатика',
+    инф: 'информатика',
+    общС: 'обществознание',
+    общТ: 'обществознание',
+    общ: 'обществознание',
     'мат прС': 'математический практикум',
-    'ВиС': 'ВиС',
-    'ОБЗР': 'ОБЗР',
-    'РМГ': 'РМГ',
+    ВиС: 'ВиС',
+    ОБЗР: 'ОБЗР',
+    РМГ: 'РМГ'
   };
-  return raw.split('/').map(part => {
-    const t = part.trim();
-    const low = t.toLowerCase();
-    if (map[t]) return map[t];
-    if (map[low]) return map[low];
-    for (const k of Object.keys(map)) if (k.toLowerCase() === low) return map[k];
-    return t;
-  }).join('/');
+  return raw
+    .split('/')
+    .map((part) => {
+      const t = part.trim();
+      const low = t.toLowerCase();
+      if (map[t]) return map[t];
+      if (map[low]) return map[low];
+      for (const k of Object.keys(map)) if (k.toLowerCase() === low) return map[k];
+      return t;
+    })
+    .join('/');
 }
 
 function pickTechProfile(subjectRaw, roomRaw) {
   if (!subjectRaw.includes('/')) return { subject: expandSubject(subjectRaw), room: roomRaw };
-  const subParts = subjectRaw.split('/').map(s => s.trim());
-  const roomParts = roomRaw.split('/').map(r => r.trim());
+  const subParts = subjectRaw.split('/').map((s) => s.trim());
+  const roomParts = roomRaw.split('/').map((r) => r.trim());
   // Т группы — часть оканчивается на Т (инфТ, общТ, физ спТ)
-  let idx = subParts.findIndex(p => p.slice(-1).toUpperCase() === 'Т');
-  if (idx === -1) idx = subParts.findIndex(p => p.toUpperCase().includes('Т'));
+  let idx = subParts.findIndex((p) => p.slice(-1).toUpperCase() === 'Т');
+  if (idx === -1) idx = subParts.findIndex((p) => p.toUpperCase().includes('Т'));
   if (idx === -1) idx = 0; // fallback
   if (idx >= roomParts.length) idx = 0;
   const pickedSub = subParts[idx] || subParts[0];
@@ -94,7 +97,7 @@ const RAW_SCHEDULE = [
   { dayOfWeek: 4, lessonNumber: 4, subjectName: 'литер', room: '3018' },
   { dayOfWeek: 4, lessonNumber: 5, subjectName: 'химия', room: '3023' },
   { dayOfWeek: 4, lessonNumber: 6, subjectName: 'физ культ', room: 'БСЗ' },
-  { dayOfWeek: 4, lessonNumber: 7, subjectName: 'инфТ/общС', room: '1058/3021' },
+  { dayOfWeek: 4, lessonNumber: 7, subjectName: 'инфТ/общС', room: '1058/3021' }
 ];
 
 function capitalizeSubject(name) {
@@ -104,39 +107,53 @@ function capitalizeSubject(name) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
-const SCHEDULE_10A = RAW_SCHEDULE.map(r => {
+const SCHEDULE_10A = RAW_SCHEDULE.map((r) => {
   const picked = pickTechProfile(r.subjectName, r.room);
   return { ...r, subjectName: capitalizeSubject(picked.subject), room: picked.room };
 });
 
 async function run() {
-  try { await sequelize.authenticate(); } catch (e) {
-    logger.error('DB connect fail', e.message); process.exit(1);
+  try {
+    await sequelize.authenticate();
+  } catch (e) {
+    logger.error('DB connect fail', e.message);
+    process.exit(1);
   }
   await sequelize.sync();
   await seedLessonTimes();
 
   logger.info(`${DRY ? '[DRY-RUN] ' : ''}Будет upsert ${SCHEDULE_10A.length} уроков 10а ТЕХ профиль (дни 0-4):`);
   for (const s of SCHEDULE_10A) {
-    logger.info(`  ${['Пн','Вт','Ср','Чт','Пт'][s.dayOfWeek]} ${s.lessonNumber}. ${s.subjectName} — каб. ${s.room}`);
+    logger.info(
+      `  ${['Пн', 'Вт', 'Ср', 'Чт', 'Пт'][s.dayOfWeek]} ${s.lessonNumber}. ${s.subjectName} — каб. ${s.room}`
+    );
   }
   const LessonTime = require('../src/models/LessonTime');
-  const bells = await LessonTime.findAll({ order: [['lessonNumber','ASC']] });
-  logger.info(`\nЗвонки (${bells.length}): ${bells.map(b=>`${b.lessonNumber}:${b.startTime}-${b.endTime}`).join(', ')}`);
+  const bells = await LessonTime.findAll({ order: [['lessonNumber', 'ASC']] });
+  logger.info(
+    `\nЗвонки (${bells.length}): ${bells.map((b) => `${b.lessonNumber}:${b.startTime}-${b.endTime}`).join(', ')}`
+  );
   if (DRY) {
     logger.info('\nЗапусти с --yes чтобы записать в БД (перезапишет существующие уроки)');
-    await sequelize.close(); process.exit(0);
+    await sequelize.close();
+    process.exit(0);
   }
   for (const s of SCHEDULE_10A) {
     const [row, created] = await Schedule.findOrCreate({
       where: { dayOfWeek: s.dayOfWeek, lessonNumber: s.lessonNumber },
-      defaults: s,
+      defaults: s
     });
     if (!created) {
       await row.update({ subjectName: s.subjectName, room: s.room });
     }
   }
-  logger.info('\n✅ Расписание 10а ТЕХ профиль и звонки обновлены. Проверь: /start -> расписание, 🏫 В каком кабинете урок');
-  await sequelize.close(); process.exit(0);
+  logger.info(
+    '\n✅ Расписание 10а ТЕХ профиль и звонки обновлены. Проверь: /start -> расписание, 🏫 В каком кабинете урок'
+  );
+  await sequelize.close();
+  process.exit(0);
 }
-run().catch(e=>{ logger.error(e); process.exit(1); });
+run().catch((e) => {
+  logger.error(e);
+  process.exit(1);
+});

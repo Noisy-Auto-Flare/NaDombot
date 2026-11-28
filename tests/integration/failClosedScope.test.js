@@ -18,11 +18,7 @@ const { setMultiprofileEnabled } = require('../../src/utils/settings');
 const settings = require('../../src/utils/settings');
 const { setUserProfile } = require('../../src/utils/userProfile');
 const scheduleService = require('../../src/services/scheduleService');
-const {
-  getScheduleForDay,
-  findNextLesson,
-  resolveNearestFuture
-} = require('../../src/utils/scheduleUtils');
+const { getScheduleForDay, findNextLesson, resolveNearestFuture } = require('../../src/utils/scheduleUtils');
 const { getRecentLessonRows } = require('../../src/utils/recentLessons');
 const { isVisibleWithScope } = require('../../src/utils/audience');
 const { getMoscowDayOfWeek } = require('../../src/utils/moscowTime');

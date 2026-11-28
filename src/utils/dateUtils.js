@@ -6,15 +6,7 @@
  * Получить название дня недели на русском
  */
 function getDayName(dayOfWeek) {
-  const days = [
-    'Понедельник',
-    'Вторник',
-    'Среда',
-    'Четверг',
-    'Пятница',
-    'Суббота',
-    'Воскресенье'
-  ];
+  const days = ['Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота', 'Воскресенье'];
   return days[dayOfWeek] || 'Неизвестно';
 }
 
@@ -34,7 +26,7 @@ function getDayOfWeek(date) {
 function getNextWorkDay(date) {
   const currentDayOfWeek = getDayOfWeek(date);
   const nextDate = new Date(date);
-  
+
   // Если сегодня пятница (4) или выходной (5-6), переходим на понедельник
   if (currentDayOfWeek >= 4) {
     // Пятница (4) -> +3 дня = понедельник
@@ -46,7 +38,7 @@ function getNextWorkDay(date) {
     // Понедельник-четверг -> следующий день
     nextDate.setDate(nextDate.getDate() + 1);
   }
-  
+
   return nextDate;
 }
 
@@ -56,11 +48,11 @@ function getNextWorkDay(date) {
 function getNextDayOfWeek(date, targetDayOfWeek) {
   const currentDayOfWeek = getDayOfWeek(date);
   let daysToAdd = targetDayOfWeek - currentDayOfWeek;
-  
+
   if (daysToAdd <= 0) {
     daysToAdd += 7; // Переходим на следующую неделю
   }
-  
+
   const targetDate = new Date(date);
   targetDate.setDate(targetDate.getDate() + daysToAdd);
   return targetDate;
@@ -94,12 +86,12 @@ function formatDate(date) {
 function getWeekDates(startDate) {
   const dates = [];
   const currentDate = new Date(startDate);
-  
+
   for (let i = 0; i < 7; i++) {
     dates.push(new Date(currentDate));
     currentDate.setDate(currentDate.getDate() + 1);
   }
-  
+
   return dates;
 }
 

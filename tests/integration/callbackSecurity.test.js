@@ -305,9 +305,7 @@ describe('hw_variants:<iso> — источник pendingDate для hw_variant',
     await addHomeworkOnDateScene.steps[1](ctx);
     expect(replyTexts(calls).join('\n')).toContain('несколько вариантов');
     expect(ctx.wizard.state.pendingDate).toBe(TOMORROW_ISO);
-    expect(ctx.wizard.state.pendingVariants).toEqual(
-      expect.arrayContaining([visibleTech.id, variantTech2.id])
-    );
+    expect(ctx.wizard.state.pendingVariants).toEqual(expect.arrayContaining([visibleTech.id, variantTech2.id]));
   });
 
   test('дата вне окна (сегодня+15) → «вне доступного диапазона», pendingDate не ставится', async () => {
@@ -368,9 +366,7 @@ describe('hw_variant:<scheduleId>:<iso>', () => {
     const { ctx } = makeCtx(TECH);
     await addHomeworkOnDateScene.showDateVariantPicker(ctx, TOMORROW_ISO, [visibleTech, foreignSoc]);
     expect(ctx.wizard.state.pendingDate).toBe(TOMORROW_ISO);
-    expect(ctx.wizard.state.pendingVariants).toEqual(
-      expect.arrayContaining([visibleTech.id, foreignSoc.id])
-    );
+    expect(ctx.wizard.state.pendingVariants).toEqual(expect.arrayContaining([visibleTech.id, foreignSoc.id]));
   });
 
   test('валидный вариант из пикера и совпадающий будний день → шаг ввода текста', async () => {

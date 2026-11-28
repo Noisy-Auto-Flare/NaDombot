@@ -1,5 +1,11 @@
 const logger = require('../utils/logger');
-const { getHomeworkForDate, getHomeworkForWeek, formatHomework, getTagContext, MESSAGE_CHUNK_LIMIT } = require('../utils/scheduleUtils');
+const {
+  getHomeworkForDate,
+  getHomeworkForWeek,
+  formatHomework,
+  getTagContext,
+  MESSAGE_CHUNK_LIMIT
+} = require('../utils/scheduleUtils');
 const { getNextWorkDay } = require('../utils/dateUtils');
 const { toggleHomeworkVisibility, getHomeworkVisibilityLabel } = require('../utils/settings');
 const { isAdmin } = require('../middleware/isAdmin');
@@ -64,7 +70,9 @@ async function handleStart(ctx) {
       const { isMultiprofileEnabled } = require('../utils/settings');
       const enabled = await isMultiprofileEnabled();
       if (enabled) keyboard.push([{ text: '👤 Профиль', callback_data: 'profile' }]);
-    } catch (_e) { void _e; }
+    } catch (_e) {
+      void _e;
+    }
   }
   if (admin) {
     keyboard.push([{ text: '⚙️ Управление', callback_data: 'admin_manage' }]);
@@ -102,7 +110,9 @@ async function handleProfile(ctx) {
     try {
       const c = await Class.findByPk(profile.classId);
       if (c) classLabel = c.id;
-    } catch (_e) { void _e; }
+    } catch (_e) {
+      void _e;
+    }
     let trackLabel = 'Общий';
     let trackIdPart = '';
     if (profile.trackId) {
@@ -239,20 +249,31 @@ async function handleProfileReset(ctx) {
       // fallback direct destroy
       try {
         await UserProfile.destroy({ where: { userId: uid } });
-      } catch (_e2) { void _e2; }
+      } catch (_e2) {
+        void _e2;
+      }
       try {
         await UserProfile.destroy({ where: { userId: String(uid) } });
-      } catch (_e3) { void _e3; }
+      } catch (_e3) {
+        void _e3;
+      }
     }
     try {
       await User.update({ classId: null, trackId: null, subgroupId: null }, { where: { userId: uid } });
     } catch (_e) {
       try {
         await User.update({ classId: null, trackId: null, subgroupId: null }, { where: { userId: String(uid) } });
-      } catch (_e2) { void _e2; }
+      } catch (_e2) {
+        void _e2;
+      }
     }
     await ctx.reply('🗑 Профиль сброшен', {
-      reply_markup: { inline_keyboard: [[{ text: '👋 Выбрать профиль', callback_data: 'select_profile' }], [{ text: '🔙 Меню', callback_data: 'back_to_menu' }]] }
+      reply_markup: {
+        inline_keyboard: [
+          [{ text: '👋 Выбрать профиль', callback_data: 'select_profile' }],
+          [{ text: '🔙 Меню', callback_data: 'back_to_menu' }]
+        ]
+      }
     });
   } catch (e) {
     logger.error('handleProfileReset', e.message || e);
@@ -271,9 +292,7 @@ async function handleHelp(ctx) {
     '• Домашнее задание на неделю - просмотр ДЗ на всю неделю\n' +
     '• История - прошлые задания (недели/месяцы назад)\n\n';
   if (admin) {
-    helpText +=
-      'Функции администратора:\n' +
-      '• Управление расписанием - добавление и редактирование расписания\n\n';
+    helpText += 'Функции администратора:\n' + '• Управление расписанием - добавление и редактирование расписания\n\n';
   }
   helpText += 'Команды:\n' + '/start - Главное меню\n' + '/help - Эта справка';
   await ctx.reply(helpText);
@@ -342,7 +361,10 @@ async function handleHomeworkWeek(ctx) {
       if (currentPart) parts.push(currentPart);
       for (let i = 0; i < parts.length; i++) {
         await ctx.reply(parts[i], {
-          reply_markup: i === parts.length - 1 ? { inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]] } : undefined
+          reply_markup:
+            i === parts.length - 1
+              ? { inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]] }
+              : undefined
         });
       }
     } else {
@@ -555,7 +577,9 @@ async function handleHistoryDate(ctx) {
   await ctx.answerCbQuery().catch(() => {});
   try {
     if (ctx.session) ctx.session.pendingHistoryDate = true;
-  } catch (_e) { void _e; }
+  } catch (_e) {
+    void _e;
+  }
   const { HISTORY_DATE_PROMPT } = require('../utils/historyDate');
   await ctx.reply(HISTORY_DATE_PROMPT);
 }
@@ -580,7 +604,9 @@ async function handleHistoryDateInput(ctx) {
   if (!text || text.startsWith('/')) {
     try {
       if (ctx.session) ctx.session.pendingHistoryDate = false;
-    } catch (_e) { void _e; }
+    } catch (_e) {
+      void _e;
+    }
     return false;
   }
   const { parseHistoryDateInput, HISTORY_DATE_ERROR } = require('../utils/historyDate');
@@ -593,7 +619,9 @@ async function handleHistoryDateInput(ctx) {
   }
   try {
     if (ctx.session) ctx.session.pendingHistoryDate = false;
-  } catch (_e) { void _e; }
+  } catch (_e) {
+    void _e;
+  }
   try {
     const { getHistoryForRange, formatHistoryCompact } = require('../utils/history');
     const days = await getHistoryForRange(ctx.from.id, date, date);

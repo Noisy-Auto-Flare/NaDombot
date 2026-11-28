@@ -3,11 +3,7 @@ jest.mock('../../src/models', () => ({
 }));
 
 const { Setting } = require('../../src/models');
-const {
-  getMultiprofileEnabled,
-  getMultiprofileState,
-  isMultiprofileEnabled
-} = require('../../src/utils/settings');
+const { getMultiprofileEnabled, getMultiprofileState, isMultiprofileEnabled } = require('../../src/utils/settings');
 
 const OLD_ENV = { ...process.env };
 

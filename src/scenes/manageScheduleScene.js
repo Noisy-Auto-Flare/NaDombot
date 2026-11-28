@@ -7,7 +7,7 @@ const {
   backKeyboard,
   backToMenuKeyboard,
   adminMainKeyboard,
-  lessonsManageKeyboard,
+  lessonsManageKeyboard
 } = require('../utils/keyboards');
 const { getQuickPickThreshold } = require('../utils/quickPickSettings');
 const {
@@ -41,7 +41,7 @@ const {
   handleUserDetail,
   handleShowModes,
   handleLessonsMenu,
-  handleToggleHomeworkVisibility,
+  handleToggleHomeworkVisibility
 } = require('./helpers/manageScheduleHelpers');
 
 const manageScheduleScene = new Scenes.WizardScene(
@@ -114,7 +114,7 @@ const manageScheduleScene = new Scenes.WizardScene(
     if (action === 'schedule_add') {
       await ctx.reply(
         'Введите данные урока в формате:\n<день_недели> <номер_урока> <название_предмета>\n\nПример: 0 1 Математика\n\nДни недели: 0-Понедельник, 1-Вторник, 2-Среда, 3-Четверг, 4-Пятница, 5-Суббота, 6-Воскресенье',
-        cancelKeyboard,
+        cancelKeyboard
       );
       ctx.wizard.state.action = 'add';
       return ctx.wizard.next();
@@ -331,7 +331,12 @@ const manageScheduleScene = new Scenes.WizardScene(
       const text = ctx.message.text.trim();
       // Heuristic: delete if starts with delete/удалить/del/-
       const lower = text.toLowerCase();
-      if (lower.startsWith('delete ') || lower.startsWith('удалить ') || lower.startsWith('del ') || lower.startsWith('remove ')) {
+      if (
+        lower.startsWith('delete ') ||
+        lower.startsWith('удалить ') ||
+        lower.startsWith('del ') ||
+        lower.startsWith('remove ')
+      ) {
         const id = text.split(/\s+/).slice(1).join(' ').trim() || text;
         ctx.message.text = id;
         return handleClassDelete(ctx);
@@ -345,7 +350,12 @@ const manageScheduleScene = new Scenes.WizardScene(
     if (action === 'tracks_list' || action.startsWith('tracks')) {
       const text = ctx.message.text.trim();
       const lower = text.toLowerCase();
-      if (lower.startsWith('delete ') || lower.startsWith('удалить ') || lower.startsWith('del ') || lower.startsWith('remove ')) {
+      if (
+        lower.startsWith('delete ') ||
+        lower.startsWith('удалить ') ||
+        lower.startsWith('del ') ||
+        lower.startsWith('remove ')
+      ) {
         const rest = text.split(/\s+/).slice(1).join(' ').trim();
         ctx.message.text = rest;
         return handleTrackDelete(ctx);
@@ -364,7 +374,12 @@ const manageScheduleScene = new Scenes.WizardScene(
     if (action === 'subgroups_list' || action.startsWith('subgroups')) {
       const text = ctx.message.text.trim();
       const lower = text.toLowerCase();
-      if (lower.startsWith('delete ') || lower.startsWith('удалить ') || lower.startsWith('del ') || lower.startsWith('remove ')) {
+      if (
+        lower.startsWith('delete ') ||
+        lower.startsWith('удалить ') ||
+        lower.startsWith('del ') ||
+        lower.startsWith('remove ')
+      ) {
         const rest = text.split(/\s+/).slice(1).join(' ').trim();
         ctx.message.text = rest;
         return handleSubgroupDelete(ctx);
@@ -385,7 +400,7 @@ const manageScheduleScene = new Scenes.WizardScene(
     if (action === 'tracks_delete') return handleTrackDelete(ctx);
     if (action === 'subgroups_add') return handleSubgroupAdd(ctx);
     if (action === 'subgroups_delete') return handleSubgroupDelete(ctx);
-  },
+  }
 );
 
 module.exports = manageScheduleScene;

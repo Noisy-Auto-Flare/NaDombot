@@ -5,15 +5,15 @@ jest.mock('../../src/models', () => ({
     findAll: jest.fn(),
     findOne: jest.fn(),
     findByPk: jest.fn(),
-    create: jest.fn(),
+    create: jest.fn()
   },
   Homework: {
-    destroy: jest.fn(),
-  },
+    destroy: jest.fn()
+  }
 }));
 
 jest.mock('../../src/utils/settings', () => ({
-  isMultiprofileEnabled: jest.fn().mockResolvedValue(false),
+  isMultiprofileEnabled: jest.fn().mockResolvedValue(false)
 }));
 
 const { Schedule } = require('../../src/models');
@@ -31,14 +31,14 @@ describe('scheduleService create/update sanitize + room', () => {
       dayOfWeek: 0,
       lessonNumber: 1,
       subjectName: '  Русский   язык  ',
-      room: '101',
+      room: '101'
     });
     expect(Schedule.create).toHaveBeenCalledWith(
       expect.objectContaining({
         dayOfWeek: 0,
         lessonNumber: 1,
         subjectName: 'Русский язык',
-        room: '101',
+        room: '101'
       })
     );
     expect(result.subjectName).toBe('Русский язык');
@@ -51,11 +51,9 @@ describe('scheduleService create/update sanitize + room', () => {
       dayOfWeek: 0,
       lessonNumber: 2,
       subjectName: 'МАТЕМАТИКА',
-      room: null,
+      room: null
     });
-    expect(Schedule.create).toHaveBeenCalledWith(
-      expect.objectContaining({ subjectName: 'МАТЕМАТИКА' })
-    );
+    expect(Schedule.create).toHaveBeenCalledWith(expect.objectContaining({ subjectName: 'МАТЕМАТИКА' }));
   });
 
   test('create strips trailing punctuation but keeps casing', async () => {
@@ -65,11 +63,9 @@ describe('scheduleService create/update sanitize + room', () => {
       dayOfWeek: 1,
       lessonNumber: 1,
       subjectName: 'Русский язык.',
-      room: null,
+      room: null
     });
-    expect(Schedule.create).toHaveBeenCalledWith(
-      expect.objectContaining({ subjectName: 'Русский язык' })
-    );
+    expect(Schedule.create).toHaveBeenCalledWith(expect.objectContaining({ subjectName: 'Русский язык' }));
   });
 
   test('create persists room, null if "-" or empty', async () => {
@@ -103,7 +99,7 @@ describe('scheduleService create/update sanitize + room', () => {
   test('update sanitizes subjectName trimmed/collapsed and room', async () => {
     const mockSchedule = {
       id: 10,
-      update: jest.fn().mockResolvedValue(),
+      update: jest.fn().mockResolvedValue()
     };
     Schedule.findByPk.mockResolvedValue(mockSchedule);
     Schedule.findOne.mockResolvedValue(null); // isSlotTaken
@@ -133,7 +129,7 @@ describe('scheduleService create/update sanitize + room', () => {
     Schedule.findOne.mockResolvedValue(null);
     const result2 = await scheduleService.isSlotTaken(0, 1, 5);
     expect(Schedule.findOne).toHaveBeenCalledWith({
-      where: { dayOfWeek: 0, lessonNumber: 1, id: { [Op.ne]: 5 } },
+      where: { dayOfWeek: 0, lessonNumber: 1, id: { [Op.ne]: 5 } }
     });
     expect(result2).toBeNull();
   });
@@ -157,7 +153,7 @@ describe('scheduleService.findBySubjectNormalized', () => {
     { id: 2, subjectName: 'Математика', dayOfWeek: 0, lessonNumber: 2 },
     { id: 3, subjectName: 'русский', dayOfWeek: 2, lessonNumber: 1 },
     { id: 4, subjectName: 'МЁД', dayOfWeek: 3, lessonNumber: 1 },
-    { id: 5, subjectName: 'Физика', dayOfWeek: 4, lessonNumber: 1 },
+    { id: 5, subjectName: 'Физика', dayOfWeek: 4, lessonNumber: 1 }
   ];
 
   test('case-insensitive: "Русский" vs "русский" match', async () => {
@@ -179,9 +175,7 @@ describe('scheduleService.findBySubjectNormalized', () => {
     Schedule.findAll.mockResolvedValue(makeSchedules());
     const result = await scheduleService.findBySubjectNormalized('Русский');
     // Should match both "Русский язык" and "русский"
-    expect(result.map((r) => r.subjectName)).toEqual(
-      expect.arrayContaining(['Русский язык', 'русский'])
-    );
+    expect(result.map((r) => r.subjectName)).toEqual(expect.arrayContaining(['Русский язык', 'русский']));
     const result2 = await scheduleService.findBySubjectNormalized('русский язык');
     expect(result2.length).toBe(2);
   });
@@ -238,7 +232,7 @@ describe('scheduleUtils.findNextLesson case-insensitive', () => {
   test('findNextLesson matches case-insensitive', async () => {
     const schedules = [
       { id: 1, subjectName: 'Русский язык', dayOfWeek: 2, lessonNumber: 1 },
-      { id: 2, subjectName: 'Математика', dayOfWeek: 3, lessonNumber: 1 },
+      { id: 2, subjectName: 'Математика', dayOfWeek: 3, lessonNumber: 1 }
     ];
     Schedule.findAll.mockResolvedValue(schedules);
     // from Monday (0) -> should find Русский on day 2
@@ -250,9 +244,7 @@ describe('scheduleUtils.findNextLesson case-insensitive', () => {
   });
 
   test('findNextLesson first-word fallback', async () => {
-    const schedules = [
-      { id: 1, subjectName: 'Русский язык', dayOfWeek: 2, lessonNumber: 1 },
-    ];
+    const schedules = [{ id: 1, subjectName: 'Русский язык', dayOfWeek: 2, lessonNumber: 1 }];
     Schedule.findAll.mockResolvedValue(schedules);
     const from = new Date('2024-09-02T09:00:00Z');
     const result = await findNextLesson('Русский', from);
@@ -279,7 +271,7 @@ describe('scheduleUtils.findNextLesson case-insensitive', () => {
   test('findNextLesson wrap to next week', async () => {
     const schedules = [
       { id: 1, subjectName: 'Русский язык', dayOfWeek: 0, lessonNumber: 1 }, // Monday
-      { id: 2, subjectName: 'Русский язык', dayOfWeek: 1, lessonNumber: 1 }, // Tuesday
+      { id: 2, subjectName: 'Русский язык', dayOfWeek: 1, lessonNumber: 1 } // Tuesday
     ];
     Schedule.findAll.mockResolvedValue(schedules);
     // From Friday (4) -> next is Monday (0) next week
@@ -293,9 +285,7 @@ describe('scheduleUtils.findNextLesson case-insensitive', () => {
   });
 
   test('findNextLesson returns null if no match', async () => {
-    Schedule.findAll.mockResolvedValue([
-      { id: 1, subjectName: 'Математика', dayOfWeek: 0, lessonNumber: 1 },
-    ]);
+    Schedule.findAll.mockResolvedValue([{ id: 1, subjectName: 'Математика', dayOfWeek: 0, lessonNumber: 1 }]);
     const from = new Date('2024-09-02T09:00:00Z');
     const result = await findNextLesson('русский', from);
     expect(result).toBeNull();
@@ -305,7 +295,7 @@ describe('scheduleUtils.findNextLesson case-insensitive', () => {
     const schedules = [
       { id: 1, subjectName: 'Русский язык', dayOfWeek: 0, lessonNumber: 2 },
       { id: 2, subjectName: 'Русский язык', dayOfWeek: 2, lessonNumber: 1 },
-      { id: 3, subjectName: 'Русский язык', dayOfWeek: 4, lessonNumber: 1 },
+      { id: 3, subjectName: 'Русский язык', dayOfWeek: 4, lessonNumber: 1 }
     ];
     Schedule.findAll.mockResolvedValue(schedules);
     // From Tuesday (1) -> next is Wednesday (2)

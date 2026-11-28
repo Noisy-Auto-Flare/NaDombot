@@ -28,8 +28,8 @@ async function findNextLesson(subjectName, fromDate = new Date(), userProfile = 
   const all = await Schedule.findAll({
     order: [
       ['dayOfWeek', 'ASC'],
-      ['lessonNumber', 'ASC'],
-    ],
+      ['lessonNumber', 'ASC']
+    ]
   });
 
   let schedules = all.filter((s) => subjectsMatch(s.subjectName, subjectName));
@@ -64,7 +64,7 @@ async function findNextLesson(subjectName, fromDate = new Date(), userProfile = 
       const lessonDate = getNextDayOfWeek(currentDate, schedule.dayOfWeek);
       return {
         schedule: schedule,
-        date: lessonDate,
+        date: lessonDate
       };
     }
   }
@@ -74,7 +74,7 @@ async function findNextLesson(subjectName, fromDate = new Date(), userProfile = 
   const lessonDate = getNextDayOfWeek(currentDate, firstSchedule.dayOfWeek);
   return {
     schedule: firstSchedule,
-    date: lessonDate,
+    date: lessonDate
   };
 }
 
@@ -94,8 +94,8 @@ async function resolveNearestFuture({ subjectName, now = new Date(), profile = n
   const all = await Schedule.findAll({
     order: [
       ['dayOfWeek', 'ASC'],
-      ['lessonNumber', 'ASC'],
-    ],
+      ['lessonNumber', 'ASC']
+    ]
   });
 
   let schedules = all.filter((s) => subjectsMatch(s.subjectName, subjectName));
@@ -168,8 +168,10 @@ async function resolveNearestFuture({ subjectName, now = new Date(), profile = n
       // Ничья по дате: явный выбор (tap/hw_pick) важнее, иначе меньший номер урока
       const bestPreferred = preferScheduleId != null && best.schedule.id === preferScheduleId;
       const candPreferred = preferScheduleId != null && schedule.id === preferScheduleId;
-      if ((candPreferred && !bestPreferred) ||
-          (candPreferred === bestPreferred && schedule.lessonNumber < best.schedule.lessonNumber)) {
+      if (
+        (candPreferred && !bestPreferred) ||
+        (candPreferred === bestPreferred && schedule.lessonNumber < best.schedule.lessonNumber)
+      ) {
         best = candidate;
       }
     }
@@ -195,9 +197,9 @@ async function getScheduleForDay(dayOfWeek, userProfile = null) {
   if (!enabled) {
     return Schedule.findAll({
       where: {
-        dayOfWeek: dayOfWeek,
+        dayOfWeek: dayOfWeek
       },
-      order: [['lessonNumber', 'ASC']],
+      order: [['lessonNumber', 'ASC']]
     });
   }
   // При включённом мультипрофиле без профиля/класса — пусто, не «всё».
@@ -209,7 +211,7 @@ async function getScheduleForDay(dayOfWeek, userProfile = null) {
   const where = { dayOfWeek, ...audienceWhere };
   return Schedule.findAll({
     where,
-    order: [['lessonNumber', 'ASC']],
+    order: [['lessonNumber', 'ASC']]
   });
 }
 
@@ -251,13 +253,13 @@ async function getHomeworkForDate(userId, date) {
     return {
       date,
       schedules,
-      homeworks: [],
+      homeworks: []
     };
   }
 
   const where = {
     date: dateStr,
-    scheduleId: { [Op.in]: scheduleIds },
+    scheduleId: { [Op.in]: scheduleIds }
   };
 
   // В личном режиме фильтруем по userId, в общем — нет
@@ -270,16 +272,16 @@ async function getHomeworkForDate(userId, date) {
     include: [
       {
         model: Schedule,
-        as: 'schedule',
-      },
+        as: 'schedule'
+      }
     ],
-    order: [['schedule', 'lessonNumber', 'ASC']],
+    order: [['schedule', 'lessonNumber', 'ASC']]
   });
 
   return {
     date,
     schedules,
-    homeworks,
+    homeworks
   };
 }
 
@@ -457,5 +459,5 @@ module.exports = {
   mergeHomeworkBySchedule,
   getTagContext,
   splitMessageChunks,
-  MESSAGE_CHUNK_LIMIT,
+  MESSAGE_CHUNK_LIMIT
 };

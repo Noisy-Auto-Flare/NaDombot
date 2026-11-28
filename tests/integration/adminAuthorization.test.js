@@ -35,10 +35,7 @@ jest.mock('../../src/utils/cleanup', () => ({
 
 const { sequelize } = require('../../src/config/database');
 const { createMockCtx, replyButtons, replyTexts } = require('../e2e/mockCtx');
-const {
-  ADMIN_DENIED_MESSAGE,
-  PRIVATE_CHAT_MESSAGE
-} = require('../../src/middleware/isAdmin');
+const { ADMIN_DENIED_MESSAGE, PRIVATE_CHAT_MESSAGE } = require('../../src/middleware/isAdmin');
 const logger = require('../../src/utils/logger');
 const settings = require('../../src/utils/settings');
 const userAnalytics = require('../../src/utils/userAnalytics');

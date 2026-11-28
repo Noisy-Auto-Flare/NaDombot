@@ -59,5 +59,5 @@ module.exports = {
   DEFAULT_THRESHOLD,
   validateThreshold,
   getQuickPickThreshold,
-  setQuickPickThreshold,
+  setQuickPickThreshold
 };

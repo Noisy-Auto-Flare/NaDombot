@@ -19,7 +19,7 @@ const { Class, Track, Subgroup } = require('../../src/models');
 function makeCtx(data, state) {
   return {
     from: { id: 123 },
-    callbackQuery: { data, },
+    callbackQuery: { data },
     answerCbQuery: async () => {},
     editMessageReplyMarkup: async () => {},
     reply: async () => {},
@@ -58,9 +58,6 @@ describe('FIX-B scope не слетает при edit-сохранениях', (
       originalProfile: { classId: '10a', trackId: 'oldTrack', subgroupId: 'sub1', scope: 'all' }
     });
     await selectProfileScene.steps[3](ctx);
-    expect(setUserProfile).toHaveBeenCalledWith(
-      123,
-      expect.objectContaining({ trackId: 'newTrack', scope: 'all' })
-    );
+    expect(setUserProfile).toHaveBeenCalledWith(123, expect.objectContaining({ trackId: 'newTrack', scope: 'all' }));
   });
 });

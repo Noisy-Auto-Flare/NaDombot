@@ -99,9 +99,7 @@ function validateSectionGroups(data) {
     const present = group.sections.filter((section) => hasSection(data, section));
     if (present.length === 0 || present.length === group.sections.length) continue;
     const missing = group.sections.filter((section) => !hasSection(data, section));
-    problems.push(
-      `группа «${group.name}»: есть [${present.join(', ')}], отсутствует [${missing.join(', ')}]`
-    );
+    problems.push(`группа «${group.name}»: есть [${present.join(', ')}], отсутствует [${missing.join(', ')}]`);
   }
   return problems;
 }
@@ -171,7 +169,8 @@ async function run() {
   const userEvents = hasSection(data, 'userEvents') ? data.userEvents : [];
   const dataMigrations = hasSection(data, 'dataMigrations') ? data.dataMigrations : [];
 
-  const hasUserSections = hasSection(data, 'users') || hasSection(data, 'userProfiles') || hasSection(data, 'userEvents');
+  const hasUserSections =
+    hasSection(data, 'users') || hasSection(data, 'userProfiles') || hasSection(data, 'userEvents');
 
   logger.error(
     `Будет импортировано: расписание ${schedules.length} записей, домашние задания ${homeworks.length} записей, звонки ${lessonTimes.length}, настройки ${settings.length}, классы ${classes.length}, треки ${tracks.length}, подгруппы ${subgroups.length}, пользователи ${users.length}, профили ${userProfiles.length}, события ${userEvents.length}, ledger ${dataMigrations.length}.`
@@ -254,11 +253,17 @@ async function run() {
     }
 
     if (userProfiles.length > 0) {
-      await UserProfile.bulkCreate(pickKnownFields(UserProfile, 'userProfiles', userProfiles), { transaction: t, validate: false });
+      await UserProfile.bulkCreate(pickKnownFields(UserProfile, 'userProfiles', userProfiles), {
+        transaction: t,
+        validate: false
+      });
     }
 
     if (lessonTimes.length > 0) {
-      await LessonTime.bulkCreate(pickKnownFields(LessonTime, 'lessonTimes', lessonTimes), { transaction: t, validate: false });
+      await LessonTime.bulkCreate(pickKnownFields(LessonTime, 'lessonTimes', lessonTimes), {
+        transaction: t,
+        validate: false
+      });
     }
 
     if (settings.length > 0) {
@@ -274,7 +279,10 @@ async function run() {
     }
 
     if (userEvents.length > 0) {
-      await UserEvent.bulkCreate(pickKnownFields(UserEvent, 'userEvents', userEvents), { transaction: t, validate: false });
+      await UserEvent.bulkCreate(pickKnownFields(UserEvent, 'userEvents', userEvents), {
+        transaction: t,
+        validate: false
+      });
     }
 
     // Ledger — в той же транзакции: restore либо целиком, либо никак.

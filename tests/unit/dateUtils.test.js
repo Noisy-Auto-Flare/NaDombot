@@ -21,7 +21,7 @@ describe('dateUtils.toISODate', () => {
       new Date(2024, 0, 1, 0, 0, 0, 0),
       new Date(2024, 11, 31, 23, 59, 0, 0),
       new Date(2026, 5, 15, 12, 0, 0, 0),
-      new Date(2028, 1, 29, 18, 30, 0, 0),
+      new Date(2028, 1, 29, 18, 30, 0, 0)
     ];
     for (const date of samples) {
       const legacy = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(

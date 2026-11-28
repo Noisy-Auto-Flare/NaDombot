@@ -17,11 +17,15 @@ const lastMenuAt = new Map();
 async function handleStaleCallback(ctx) {
   try {
     await ctx.answerCbQuery(STALE_CALLBACK_TEXT);
-  } catch (_e) { void _e; }
+  } catch (_e) {
+    void _e;
+  }
   let userId = null;
   try {
     userId = ctx.from && ctx.from.id != null ? String(ctx.from.id) : null;
-  } catch (_e) { userId = null; }
+  } catch (_e) {
+    userId = null;
+  }
   const now = Date.now();
   if (userId != null) {
     const last = lastMenuAt.get(userId) || 0;
@@ -30,7 +34,9 @@ async function handleStaleCallback(ctx) {
   }
   try {
     await handleStart(ctx);
-  } catch (_e) { void _e; }
+  } catch (_e) {
+    void _e;
+  }
 }
 
 /**

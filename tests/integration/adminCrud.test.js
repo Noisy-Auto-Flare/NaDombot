@@ -20,31 +20,14 @@ const tmpDir = setupTempDb('int-admin-crud-');
 
 jest.setTimeout(60000);
 
-const {
-  syncDatabase,
-  sequelize,
-  _getAudienceNormIndexInfo
-} = require('../../src/config/database');
-const {
-  Schedule,
-  Homework,
-  LessonTime,
-  User,
-  UserProfile,
-  UserEvent
-} = require('../../src/models');
+const { syncDatabase, sequelize, _getAudienceNormIndexInfo } = require('../../src/config/database');
+const { Schedule, Homework, LessonTime, User, UserProfile, UserEvent } = require('../../src/models');
 const scheduleService = require('../../src/services/scheduleService');
 const lessonTimeService = require('../../src/services/LessonTimeService');
 const manageScheduleScene = require('../../src/scenes/manageScheduleScene');
-const {
-  handleUsersList,
-  handleUserDetail,
-  ROOM_PROMPT
-} = require('../../src/scenes/helpers/manageScheduleHelpers');
+const { handleUsersList, handleUserDetail, ROOM_PROMPT } = require('../../src/scenes/helpers/manageScheduleHelpers');
 const { createMockCtx, replyTexts, replyButtons } = require('../e2e/mockCtx');
-const {
-  PRIVATE_CHAT_MESSAGE
-} = require('../../src/middleware/isAdmin');
+const { PRIVATE_CHAT_MESSAGE } = require('../../src/middleware/isAdmin');
 
 const ADMIN = 9401;
 const LEGACY_USER = 4242;

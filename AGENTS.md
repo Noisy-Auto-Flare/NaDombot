@@ -1,13 +1,15 @@
 # PROJECT KNOWLEDGE BASE
 
 **Generated:** 2026-09-07
-**Commit:** 5ee3abb (main)
-**Branch:** main
+**Commit:** af3401a (fix/audit-p0)
+**Branch:** fix/audit-p0
 
 ## OVERVIEW
+
 Telegram bot-diary for homework (school 10a). Node.js 22 LTS + Telegraf 4 + Sequelize 6 + SQLite, Docker Compose. Single admin manages weekly schedule + bell times; all users add/view homework, Moscow timezone (Europe/Moscow) hardcoded.
 
 ## STRUCTURE
+
 ```
 ./
 ├── src/index.js           # bootstrap: DB + user_events retention + bot.launch
@@ -26,47 +28,50 @@ Telegram bot-diary for homework (school 10a). Node.js 22 LTS + Telegraf 4 + Sequ
 ```
 
 ## WHERE TO LOOK
-| Task | Location | Notes |
-|------|----------|-------|
-| Add homework flow | `src/scenes/addHomeworkScene.js` | 3-step wizard: subject → findNextLesson → content |
-| Manage schedule / bells | `src/scenes/manageScheduleScene.js` + `src/scenes/helpers/manageScheduleHelpers.js` | add/edit/delete/view + edit_bells |
-| Schedule CRUD / subject search | `src/services/scheduleService.js` | `findBySubjectNormalized`, `isSlotTaken`, sanitize |
-| Bell times CRUD | `src/services/LessonTimeService.js` | `getBellScheduleMap()`, `upsert` 1-10 |
-| "Current lesson" resolution | `src/utils/lessonResolver.js` + `src/utils/lessonFormatter.js` | Moscow time → status: lesson/break/before/after |
-| Moscow wall-clock | `src/utils/moscowTime.js` | `Intl.DateTimeFormat` Europe/Moscow, `parseHHMM`, `isTimeBetween` |
-| Subject matching | `src/utils/subjectNormalizer.js` | NFKC, lower, ё→е, collapse spaces, strip `.,;:!?`, firstToken fallback |
-| Room / lesson validation | `src/utils/scheduleValidator.js`, `src/utils/lessonTimeValidator.js` | `parseLessonInput`, `validateTimeRange` |
-| Homework visibility toggle | `src/utils/settings.js` + `src/models/Setting.js` | `personal` vs `shared` via `Setting` key |
-| Weekly/ завтра formatting | `src/utils/scheduleUtils.js`, `src/utils/scheduleFormatter.js`, `src/utils/dateUtils.js` | `getHomeworkForDate/Week`, `formatWeeklySchedule` |
-| DB init + broken-schema fix | `src/config/database.js` | detects legacy uniques, repairs table, `sequelize.sync()` + manual column/index migrations |
-| Keyboards | `src/utils/keyboards.js` | `manageScheduleKeyboard`, `cancelKeyboard` |
-| Retention cleanup | `src/utils/cleanup.js` | boot: `cleanupOldUserEvents` (60 дней) + daily job; `cleanupOldHomeworks` — только вручную |
-| Seed 10 bells | `src/utils/seedLessonTimes.js` | 10 defaults 08:30-18:10 → `LessonTime.bulkCreate` |
-| Docker / prod | `docker-compose.yml`, `Dockerfile` | SQLite-only, volume `sqlite_data:/app/data` |
+
+| Task                           | Location                                                                                 | Notes                                                                                                                                               |
+| ------------------------------ | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Add homework flow              | `src/scenes/addHomeworkScene.js`                                                         | 3-step wizard: subject → findNextLesson → content                                                                                                   |
+| Manage schedule / bells        | `src/scenes/manageScheduleScene.js` + `src/scenes/helpers/manageScheduleHelpers.js`      | add/edit/delete/view + edit_bells                                                                                                                   |
+| Schedule CRUD / subject search | `src/services/scheduleService.js`                                                        | `findBySubjectNormalized`, `isSlotTaken`, sanitize                                                                                                  |
+| Bell times CRUD                | `src/services/LessonTimeService.js`                                                      | `getBellScheduleMap()`, `upsert` 1-10                                                                                                               |
+| "Current lesson" resolution    | `src/utils/lessonResolver.js` + `src/utils/lessonFormatter.js`                           | Moscow time → status: lesson/break/before/after                                                                                                     |
+| Moscow wall-clock              | `src/utils/moscowTime.js`                                                                | `Intl.DateTimeFormat` Europe/Moscow, `parseHHMM`, `isTimeBetween`                                                                                   |
+| Subject matching               | `src/utils/subjectNormalizer.js`                                                         | NFKC, lower, ё→е, collapse spaces, strip `.,;:!?`, firstToken fallback                                                                              |
+| Room / lesson validation       | `src/utils/scheduleValidator.js`, `src/utils/lessonTimeValidator.js`                     | `parseLessonInput`, `validateTimeRange`                                                                                                             |
+| Homework visibility toggle     | `src/utils/settings.js` + `src/models/Setting.js`                                        | `personal` vs `shared` via `Setting` key                                                                                                            |
+| Weekly/ завтра formatting      | `src/utils/scheduleUtils.js`, `src/utils/scheduleFormatter.js`, `src/utils/dateUtils.js` | `getHomeworkForDate/Week`, `formatWeeklySchedule`                                                                                                   |
+| DB init + broken-schema fix    | `src/config/database.js`                                                                 | detects legacy uniques, repairs table, `sequelize.sync()` + manual column/index migrations                                                          |
+| Keyboards                      | `src/utils/keyboards.js`                                                                 | `cancelKeyboard`, `backKeyboard`, `backToMenuKeyboard`, `adminBackKeyboard`, `homeworkCancelKeyboard`, `adminMainKeyboard`, `lessonsManageKeyboard` |
+| Retention cleanup              | `src/utils/cleanup.js`                                                                   | boot: `cleanupOldUserEvents` (60 дней) + daily job; `cleanupOldHomeworks` — только вручную                                                          |
+| Seed 10 bells                  | `src/utils/seedLessonTimes.js`                                                           | creates only missing lesson numbers; never overwrites existing                                                                                      |
+| Docker / prod                  | `docker-compose.yml`, `Dockerfile`                                                       | SQLite-only, volume `sqlite_data:/app/data`                                                                                                         |
 
 ## CODE MAP
-| Symbol | Type | Location | Role |
-|--------|------|----------|------|
-| `startBot` | fn | `src/index.js` | DB connect → sync → user_events retention → bot.launch, SIGINT/SIGTERM |
-| `bot` | Telegraf | `src/config/bot.js` | `Telegraf(BOT_TOKEN)` + `session()` middleware |
-| `sequelize` | Sequelize | `src/config/database.js` | `dialect:sqlite`, `pool max:1`, `testConnection`/`syncDatabase` |
-| `Schedule` | Model | `src/models/Schedule.js` | `dayOfWeek 0-6`, `lessonNumber 1-10`, `subjectName`, `room?`, unique `(dayOfWeek,lessonNumber)` |
-| `Homework` | Model | `src/models/Homework.js` | `userId BIGINT`, `scheduleId`, `date DATEONLY`, `content TEXT`, idx on `[userId,date,scheduleId]` |
-| `LessonTime` | Model | `src/models/LessonTime.js` | PK `lessonNumber 1-10`, `startTime`/`endTime` HH:MM, validate `end>start` |
-| `Setting` | Model | `src/models/Setting.js` | KV `key`/`value` — homework visibility |
-| `scheduleService` | service | `src/services/scheduleService.js` | CRUD + `findBySubjectNormalized` (subjectsMatch), sanitizers |
-| `LessonTimeService` | service | `src/services/LessonTimeService.js` | `findAllOrdered`, `getBellScheduleMap()` |
-| `handleStart/handleHelp/...` | handlers | `src/handlers/commands.js` | 23 exported handlers, admin-gated via `isAdmin(ctx)` |
-| `resolveCurrentLesson` | fn | `src/utils/lessonResolver.js:19` | core: `now` (flex) + `scheduleRows` + `bellMap` → `{status, nextLesson,…}` |
-| `formatCurrentLessonMessage` | fn | `src/utils/lessonFormatter.js` | renders lesson/break/before/after, room fallback `не указан` |
-| `normalizeSubject/subjectsMatch` | fns | `src/utils/subjectNormalizer.js` | Cyrillic-safe, firstToken fallback |
-| `getMoscowNow/parseHHMM` | fns | `src/utils/moscowTime.js` | Intl-based, midnight 24→0 fix |
-| `isAdmin` | fn | `src/middleware/isAdmin.js` | `ADMIN_ID.trim()`, пустой → false, `ctx.from.id.toString()`; fail-closed |
-| `addHomeworkScene` | WizardScene | `src/scenes/addHomeworkScene.js` | `addHomework` 3 steps |
-| `manageScheduleScene` | WizardScene | `src/scenes/manageScheduleScene.js` | `manageSchedule` 3 steps, delegates to helpers |
-| `seedLessonTimes` | fn | `src/utils/seedLessonTimes.js:28` | seeds 10 lessons if empty |
+
+| Symbol                           | Type        | Location                            | Role                                                                                              |
+| -------------------------------- | ----------- | ----------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `startBot`                       | fn          | `src/index.js`                      | DB connect → sync → user_events retention → bot.launch, SIGINT/SIGTERM                            |
+| `bot`                            | Telegraf    | `src/config/bot.js`                 | `Telegraf(BOT_TOKEN)` + `session()` middleware                                                    |
+| `sequelize`                      | Sequelize   | `src/config/database.js`            | `dialect:sqlite`, `pool max:1`, `testConnection`/`syncDatabase`                                   |
+| `Schedule`                       | Model       | `src/models/Schedule.js`            | `dayOfWeek 0-6`, `lessonNumber 1-10`, `subjectName`, `room?`, unique `(dayOfWeek,lessonNumber)`   |
+| `Homework`                       | Model       | `src/models/Homework.js`            | `userId BIGINT`, `scheduleId`, `date DATEONLY`, `content TEXT`, idx on `[userId,date,scheduleId]` |
+| `LessonTime`                     | Model       | `src/models/LessonTime.js`          | PK `lessonNumber 1-10`, `startTime`/`endTime` HH:MM, validate `end>start`                         |
+| `Setting`                        | Model       | `src/models/Setting.js`             | KV `key`/`value` — homework visibility                                                            |
+| `scheduleService`                | service     | `src/services/scheduleService.js`   | CRUD + `findBySubjectNormalized` (subjectsMatch), sanitizers                                      |
+| `LessonTimeService`              | service     | `src/services/LessonTimeService.js` | `findAllOrdered`, `getBellScheduleMap()`                                                          |
+| `handleStart/handleHelp/...`     | handlers    | `src/handlers/commands.js`          | 23 exported handlers, admin-gated via `isAdmin(ctx)`                                              |
+| `resolveCurrentLesson`           | fn          | `src/utils/lessonResolver.js:19`    | core: `now` (flex) + `scheduleRows` + `bellMap` → `{status, nextLesson,…}`                        |
+| `formatCurrentLessonMessage`     | fn          | `src/utils/lessonFormatter.js`      | renders lesson/break/before/after, room fallback `не указан`                                      |
+| `normalizeSubject/subjectsMatch` | fns         | `src/utils/subjectNormalizer.js`    | Cyrillic-safe, firstToken fallback                                                                |
+| `getMoscowNow/parseHHMM`         | fns         | `src/utils/moscowTime.js`           | Intl-based, midnight 24→0 fix                                                                     |
+| `isAdmin`                        | fn          | `src/middleware/isAdmin.js`         | `ADMIN_ID.trim()`, пустой → false, `ctx.from.id.toString()`; fail-closed                          |
+| `addHomeworkScene`               | WizardScene | `src/scenes/addHomeworkScene.js`    | `addHomework` 3 steps                                                                             |
+| `manageScheduleScene`            | WizardScene | `src/scenes/manageScheduleScene.js` | `manageSchedule` 3 steps, delegates to helpers                                                    |
+| `seedLessonTimes`                | fn          | `src/utils/seedLessonTimes.js:21`   | creates only missing lesson numbers; never overwrites existing                                    |
 
 ## CONVENTIONS
+
 - **Language:** CommonJS `require`, JS (no TS), `/** jsdoc */` on pure utils. No ESM, no transpilation.
 - **Validation throws, services throw `Error('SLOT_TAKEN'|'NOT_FOUND')`** with `.existing` attached — scenes catch by `error.message`.
 - **Subject normalization everywhere:** `subjectNormalizer` used in `scheduleService.findBySubjectNormalized` and `scheduleUtils.findNextLesson`. Never raw `===`.
@@ -78,6 +83,7 @@ Telegram bot-diary for homework (school 10a). Node.js 22 LTS + Telegraf 4 + Sequ
 - **Bell parsing:** `manageScheduleHelpers.parseBellInput` normalizes `–/—` → `-`, splits `-` or space.
 
 ## ANTI-PATTERNS (THIS PROJECT)
+
 - **Never `docker compose down -v`** — deletes `sqlite_data` volume. Use `down` (no `-v`) + `up -d --build`.
 - **Never add Postgres deps** — SQLite-only since `refactor` commit. No `pg`, no `docker-compose.sqlite.yml` (deleted).
 - **Do not use `as any` / `@ts-ignore`** — project is plain JS with `eslint:recommended`; suppressions hide real bugs.
@@ -87,6 +93,7 @@ Telegram bot-diary for homework (school 10a). Node.js 22 LTS + Telegraf 4 + Sequ
 - **Do not add homework without `findNextLesson` resolution** — homework requires valid `scheduleId`.
 
 ## UNIQUE STYLES
+
 - Cyrillic comments throughout, emojis in replies (`📚`, `🏫`, `🔔`, `✅/❌`), Russian UI strings.
 - `eslint.config.js`: `no-unused-vars` warn with `^_` ignore, `no-empty allowEmptyCatch:false`, `prefer-const warn`, `no-var error`; `complexity`/`max-lines-per-function` warn (12/80) for src+scripts; ignores `node_modules/** data/** coverage/** .omo/**`.
 - `.editorconfig`: `indent_size 2`, `end_of_line lf`, `charset utf-8`, `max_line_length 120`, `[*.md] trim_trailing_whitespace false`.
@@ -94,11 +101,13 @@ Telegram bot-diary for homework (school 10a). Node.js 22 LTS + Telegraf 4 + Sequ
 - Bell defaults rooted in photo schedule: 1 08:30-09:15 … 10 17:25-18:10, break 15 min after lesson 7.
 
 ## COMMANDS
+
 ```bash
 npm start              # node src/index.js (prod, sync + launch)
 npm run dev            # nodemon src/index.js
 npm run lint           # eslint src scripts tests
 npm run format         # prettier --write .
+npm run format:check   # prettier --check . (CI gate, no writes)
 npm test               # jest --coverage=false
 npm run test:coverage  # jest --coverage (порог 45/38/50/45: statements/branches/functions/lines)
 npm run test:watch     # jest --watch
@@ -113,6 +122,7 @@ docker compose down            # stop (no -v!)
 ```
 
 ## NOTES
+
 - Env: `BOT_TOKEN` (required, throws if missing), `ADMIN_ID` (trim + string compare), `SQLITE_PATH` default `/app/data/db.sqlite` or `./data/db.sqlite`, `NODE_ENV` toggles Sequelize logging.
 - `ADMIN_ID` may be string/number; `isAdmin` делает `trim()`, пустой/отсутствующий → false (fail-closed), сравнивает `ctx.from.id.toString()`. Only admin sees `⚙️ Управление расписанием` and `👥 Режим`.
 - **Strict boot contract:** `syncDatabase()` → `true` только при полностью успешном основном пути; `startBot` запускает бота только при `synced === true`, иначе `logger.error` + `process.exit(1)`. `false`/`undefined` — отказ. `check-boot` проверяет оба прогона.
@@ -121,4 +131,4 @@ docker compose down            # stop (no -v!)
 - Gotcha: `lessonResolver` has schedule-aware `firstScheduled`/`lastScheduled` — `before`/`after` boundaries use scheduled lessons, not pure bell range.
 - Gotcha: `Homework` date is `DATEONLY` string `YYYY-MM-DD`; `cleanupOldHomeworks` больше не вызывается на boot (только вручную), на boot чистится `user_events` старше 60 дней.
 - Gotcha: `scripts/seed-10a-schedule.js` — legacy (фильтр tech profile T, 10a); для мультипрофиля используйте `scripts/seed-10a-multiprofile.js` (`npm run seed:10a`).
-- Coverage baseline (fresh all-source, Node 22): statements 50.81, branches 41.78, functions 55.32, lines 51.38; gate 45/38/50/45.
+- Coverage baseline (fresh all-source, Node 22): statements 59.67, branches 50.49, functions 66.25, lines 60.23; gate 45/38/50/45.

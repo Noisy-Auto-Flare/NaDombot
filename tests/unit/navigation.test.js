@@ -12,7 +12,7 @@ describe('navigation.dismissKeyboard', () => {
     const ctx = {
       editMessageReplyMarkup: jest.fn(async () => {
         throw new Error('message not modified');
-      }),
+      })
     };
     await expect(dismissKeyboard(ctx)).resolves.toBeUndefined();
   });
@@ -21,7 +21,7 @@ describe('navigation.dismissKeyboard', () => {
     const syncThrow = {
       editMessageReplyMarkup: () => {
         throw new Error('boom');
-      },
+      }
     };
     await expect(dismissKeyboard(syncThrow)).resolves.toBeUndefined();
     await expect(dismissKeyboard({})).resolves.toBeUndefined();

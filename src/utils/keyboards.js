@@ -4,26 +4,26 @@
 
 const cancelKeyboard = {
   reply_markup: {
-    inline_keyboard: [[{ text: '❌ Отменить', callback_data: 'schedule_cancel' }]],
-  },
+    inline_keyboard: [[{ text: '❌ Отменить', callback_data: 'schedule_cancel' }]]
+  }
 };
 
 const backKeyboard = {
   reply_markup: {
-    inline_keyboard: [[{ text: '🔙 Назад', callback_data: 'schedule_back' }]],
-  },
+    inline_keyboard: [[{ text: '🔙 Назад', callback_data: 'schedule_back' }]]
+  }
 };
 
 const backToMenuKeyboard = {
   reply_markup: {
-    inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]],
-  },
+    inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+  }
 };
 
 const adminBackKeyboard = {
   reply_markup: {
-    inline_keyboard: [[{ text: '🔙 Назад', callback_data: 'admin_back' }]],
-  },
+    inline_keyboard: [[{ text: '🔙 Назад', callback_data: 'admin_back' }]]
+  }
 };
 
 /**
@@ -31,8 +31,8 @@ const adminBackKeyboard = {
  */
 const homeworkCancelKeyboard = {
   reply_markup: {
-    inline_keyboard: [[{ text: '❌ Отменить', callback_data: 'homework_cancel' }]],
-  },
+    inline_keyboard: [[{ text: '❌ Отменить', callback_data: 'homework_cancel' }]]
+  }
 };
 
 /**
@@ -47,9 +47,9 @@ const adminMainKeyboard = {
       [{ text: '🧩 Режимы', callback_data: 'modes' }],
       [{ text: '📊 Пользователи', callback_data: 'users_list' }],
       [{ text: '📈 Статистика', callback_data: 'schedule_stats' }],
-      [{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }],
-    ],
-  },
+      [{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]
+    ]
+  }
 };
 
 /**
@@ -63,9 +63,9 @@ const lessonsManageKeyboard = {
       [{ text: '📋 Просмотреть расписание', callback_data: 'schedule_view' }],
       [{ text: '🗑 Удалить урок', callback_data: 'schedule_delete' }],
       [{ text: '🔔 Настроить звонки', callback_data: 'edit_bells' }],
-      [{ text: '🔙 Назад', callback_data: 'admin_back' }],
-    ],
-  },
+      [{ text: '🔙 Назад', callback_data: 'admin_back' }]
+    ]
+  }
 };
 
 module.exports = {
@@ -75,5 +75,5 @@ module.exports = {
   backToMenuKeyboard,
   adminBackKeyboard,
   adminMainKeyboard,
-  lessonsManageKeyboard,
+  lessonsManageKeyboard
 };

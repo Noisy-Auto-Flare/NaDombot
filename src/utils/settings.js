@@ -18,9 +18,7 @@ async function getHomeworkVisibility() {
     if (!setting) {
       return HOMEWORK_VISIBILITY_PERSONAL;
     }
-    return setting.value === HOMEWORK_VISIBILITY_SHARED
-      ? HOMEWORK_VISIBILITY_SHARED
-      : HOMEWORK_VISIBILITY_PERSONAL;
+    return setting.value === HOMEWORK_VISIBILITY_SHARED ? HOMEWORK_VISIBILITY_SHARED : HOMEWORK_VISIBILITY_PERSONAL;
   } catch (err) {
     logger.error('Ошибка при получении настройки видимости:', err);
     return HOMEWORK_VISIBILITY_PERSONAL;
@@ -31,9 +29,7 @@ async function getHomeworkVisibility() {
  * Установить режим видимости.
  */
 async function setHomeworkVisibility(mode) {
-  const normalized = mode === HOMEWORK_VISIBILITY_SHARED
-    ? HOMEWORK_VISIBILITY_SHARED
-    : HOMEWORK_VISIBILITY_PERSONAL;
+  const normalized = mode === HOMEWORK_VISIBILITY_SHARED ? HOMEWORK_VISIBILITY_SHARED : HOMEWORK_VISIBILITY_PERSONAL;
 
   try {
     await Setting.upsert({
@@ -53,9 +49,7 @@ async function setHomeworkVisibility(mode) {
  */
 async function toggleHomeworkVisibility() {
   const current = await getHomeworkVisibility();
-  const next = current === HOMEWORK_VISIBILITY_PERSONAL
-    ? HOMEWORK_VISIBILITY_SHARED
-    : HOMEWORK_VISIBILITY_PERSONAL;
+  const next = current === HOMEWORK_VISIBILITY_PERSONAL ? HOMEWORK_VISIBILITY_SHARED : HOMEWORK_VISIBILITY_PERSONAL;
   await setHomeworkVisibility(next);
   return next;
 }
@@ -64,13 +58,9 @@ async function toggleHomeworkVisibility() {
  * Человекочитаемая метка для режима.
  */
 function getHomeworkVisibilityLabel(mode) {
-  const normalized = mode === HOMEWORK_VISIBILITY_SHARED
-    ? HOMEWORK_VISIBILITY_SHARED
-    : HOMEWORK_VISIBILITY_PERSONAL;
+  const normalized = mode === HOMEWORK_VISIBILITY_SHARED ? HOMEWORK_VISIBILITY_SHARED : HOMEWORK_VISIBILITY_PERSONAL;
 
-  return normalized === HOMEWORK_VISIBILITY_SHARED
-    ? 'общий для всех'
-    : 'у каждого свой';
+  return normalized === HOMEWORK_VISIBILITY_SHARED ? 'общий для всех' : 'у каждого свой';
 }
 
 /**
@@ -93,10 +83,7 @@ async function getMultiprofileState() {
     const envDefault = parseEnvBool(process.env.MULTIPROFILE_ENABLED);
     return { enabled: envDefault === true, ok: true };
   } catch (err) {
-    logger.error(
-      'Ошибка при получении настройки multiprofile:',
-      err && err.message ? err.message : String(err)
-    );
+    logger.error('Ошибка при получении настройки multiprofile:', err && err.message ? err.message : String(err));
     return { enabled: true, ok: false };
   }
 }
@@ -164,4 +151,3 @@ module.exports = {
   setMultiprofileEnabled,
   isMultiprofileEnabled
 };
-

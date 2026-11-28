@@ -28,7 +28,7 @@ const sequelize = new Sequelize({
   dialect: 'sqlite',
   storage: sqlitePath,
   logging: process.env.NODE_ENV === 'development' ? (...args) => logger.debug(...args) : false,
-  pool: { max: 1, min: 0 },
+  pool: { max: 1, min: 0 }
 });
 
 // Функция для проверки подключения
@@ -157,13 +157,17 @@ async function ensureAudienceNormUniqueIndex() {
   try {
     duplicates = await findAudienceDuplicates();
   } catch (dupErr) {
-    logger.warn(`⚠️ Проверка дублей аудитории не удалась: ${dupErr.message || dupErr}; ${AUDIENCE_NORM_INDEX} не создан`);
+    logger.warn(
+      `⚠️ Проверка дублей аудитории не удалась: ${dupErr.message || dupErr}; ${AUDIENCE_NORM_INDEX} не создан`
+    );
     return false;
   }
   if (Array.isArray(duplicates) && duplicates.length > 0) {
     const sample = duplicates
       .slice(0, 5)
-      .map((d) => `${d.classId}/${d.dayOfWeek}/${d.lessonNumber}/${d.trackKey || '-'}/${d.subgroupKey || '-'} ×${d.cnt}`)
+      .map(
+        (d) => `${d.classId}/${d.dayOfWeek}/${d.lessonNumber}/${d.trackKey || '-'}/${d.subgroupKey || '-'} ×${d.cnt}`
+      )
       .join(', ');
     logger.warn(
       `⚠️ Найдены дубли аудитории (${duplicates.length}): ${sample}. ` +
@@ -210,7 +214,11 @@ async function detectBrokenSchedules() {
         void _e;
         continue;
       }
-      if (Array.isArray(cols) && cols.length === 1 && (cols[0].name === 'dayOfWeek' || cols[0].name === 'lessonNumber')) {
+      if (
+        Array.isArray(cols) &&
+        cols.length === 1 &&
+        (cols[0].name === 'dayOfWeek' || cols[0].name === 'lessonNumber')
+      ) {
         culprits.push(idx.name);
       }
     }
@@ -277,7 +285,9 @@ async function repairSchedulesD2() {
   try {
     backupDatabaseFile();
   } catch (backupErr) {
-    logger.error(`❌ P0 D2: бэкап БД не удался (${backupErr.message}), DROP запрещён — ремонт прерван, нужен ручной бэкап`);
+    logger.error(
+      `❌ P0 D2: бэкап БД не удался (${backupErr.message}), DROP запрещён — ремонт прерван, нужен ручной бэкап`
+    );
     return 'aborted-no-backup';
   }
 
@@ -299,11 +309,16 @@ async function repairSchedulesD2() {
   }
   try {
     // Gард: остаток прошлого неудачного ремонта — руками, не дропаем молча
-    const tmp = await sequelize.query(`SELECT name FROM sqlite_master WHERE type='table' AND name='${REPAIR_TMP_TABLE}'`, {
-      type: Sequelize.QueryTypes.SELECT
-    });
+    const tmp = await sequelize.query(
+      `SELECT name FROM sqlite_master WHERE type='table' AND name='${REPAIR_TMP_TABLE}'`,
+      {
+        type: Sequelize.QueryTypes.SELECT
+      }
+    );
     if (tmp.length) {
-      logger.error(`❌ P0 D2: найден остаток прошлого ремонта (${REPAIR_TMP_TABLE}) — DROP запрещён, нужен ручной разбор`);
+      logger.error(
+        `❌ P0 D2: найден остаток прошлого ремонта (${REPAIR_TMP_TABLE}) — DROP запрещён, нужен ручной разбор`
+      );
       try {
         await sequelize.query('PRAGMA foreign_keys = ON');
       } catch (_fk) {
@@ -321,7 +336,9 @@ async function repairSchedulesD2() {
     // Дедуп только по полной аудитории, конфликт → keep max(updatedAt) + лог id
     const { kept: keptRows, droppedIds } = dedupeByAudience(allRows);
     if (droppedIds.length) {
-      logger.info(`P0 D2: дедуп по полной аудитории — удалено дублей: ${droppedIds.length} (id: ${droppedIds.join(',')})`);
+      logger.info(
+        `P0 D2: дедуп по полной аудитории — удалено дублей: ${droppedIds.length} (id: ${droppedIds.join(',')})`
+      );
     }
 
     // SQLite ≥3.25 при RENAME переписывает REFERENCES в чужих таблицах (homeworks уехала бы
@@ -334,9 +351,12 @@ async function repairSchedulesD2() {
     }
     await sequelize.query('ALTER TABLE schedules RENAME TO ' + qi.quoteIdentifier(REPAIR_TMP_TABLE));
     // Индексы переезжают вместе с переименованной таблицей — освобождаем имена для новой
-    const carried = await sequelize.query(`SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='${REPAIR_TMP_TABLE}'`, {
-      type: Sequelize.QueryTypes.SELECT
-    });
+    const carried = await sequelize.query(
+      `SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='${REPAIR_TMP_TABLE}'`,
+      {
+        type: Sequelize.QueryTypes.SELECT
+      }
+    );
     for (const c of carried) {
       if (c.name && !c.name.startsWith('sqlite_')) {
         try {
@@ -385,7 +405,9 @@ async function repairSchedulesD2() {
     logger.info(`✅ P0 D2: ремонт schedules завершён (строк: ${countBefore} → ${countAfter})`);
     return 'ok-repaired';
   } catch (repairErr) {
-    logger.error(`❌ P0 D2: ремонт schedules не удался (${repairErr.message}), таблица schedules_old_p0 сохранена для ручного разбора`);
+    logger.error(
+      `❌ P0 D2: ремонт schedules не удался (${repairErr.message}), таблица schedules_old_p0 сохранена для ручного разбора`
+    );
     try {
       await sequelize.query('PRAGMA legacy_alter_table = OFF');
     } catch (_latOff2) {
@@ -494,7 +516,7 @@ async function ensureSubgroupsV2Columns() {
 
 /**
  * P1 item 1 — миграция subgroups на схему v2 (идемпотентная добивка, без DROP).
-  * Старые строки belova/firfarova: `division='Английский язык'`, `teacherName→teacher`,
+ * Старые строки belova/firfarova: `division='Английский язык'`, `teacherName→teacher`,
  * `name` из учителя; `id` стабильны, `schedules.subgroupId` не трогаем.
  * Legacy-колонка `teacherName` остаётся в файле БД (не мешает, sync без alter её не дропает).
  */
@@ -505,19 +527,31 @@ async function migrateSubgroupsV2() {
     // Бэкфилл существующих строк (id стабильны)
     try {
       await sequelize.query("UPDATE subgroups SET division='Английский язык' WHERE division IS NULL OR division=''");
-    } catch (_bf1) { void _bf1; }
+    } catch (_bf1) {
+      void _bf1;
+    }
     const hasTeacherName = !!(await qi.describeTable('subgroups').catch(() => ({}))).teacherName;
     if (hasTeacherName) {
       try {
-        await sequelize.query('UPDATE subgroups SET teacher=teacherName WHERE teacher IS NULL AND teacherName IS NOT NULL');
-      } catch (_bf2) { void _bf2; }
+        await sequelize.query(
+          'UPDATE subgroups SET teacher=teacherName WHERE teacher IS NULL AND teacherName IS NOT NULL'
+        );
+      } catch (_bf2) {
+        void _bf2;
+      }
       try {
-        await sequelize.query("UPDATE subgroups SET name=COALESCE(teacher, teacherName, id) WHERE name IS NULL OR name=''");
-      } catch (_bf3) { void _bf3; }
+        await sequelize.query(
+          "UPDATE subgroups SET name=COALESCE(teacher, teacherName, id) WHERE name IS NULL OR name=''"
+        );
+      } catch (_bf3) {
+        void _bf3;
+      }
     } else {
       try {
         await sequelize.query("UPDATE subgroups SET name=COALESCE(teacher, id) WHERE name IS NULL OR name=''");
-      } catch (_bf4) { void _bf4; }
+      } catch (_bf4) {
+        void _bf4;
+      }
     }
     // subject → nullable (старая схема требовала NOT NULL); не удалось — только warn
     try {
@@ -528,7 +562,10 @@ async function migrateSubgroupsV2() {
         logger.info('✅ Миграция: subgroups.subject → nullable');
       }
     } catch (subjErr) {
-      logger.warn('⚠️ subgroups.subject остался NOT NULL (subject=null встанет только на свежих БД):', subjErr.message || subjErr);
+      logger.warn(
+        '⚠️ subgroups.subject остался NOT NULL (subject=null встанет только на свежих БД):',
+        subjErr.message || subjErr
+      );
     }
   } catch (migErr) {
     logger.warn('⚠️ V2 миграция subgroups:', migErr.message || migErr);
@@ -555,11 +592,25 @@ async function seedFoundationIdempotent() {
   });
   await Subgroup.findOrCreate({
     where: { id: 'belova' },
-    defaults: { division: 'Английский язык', name: 'Белова', teacher: 'Белова Ирина Николаевна', subject: 'английский', classId: null, active: true }
+    defaults: {
+      division: 'Английский язык',
+      name: 'Белова',
+      teacher: 'Белова Ирина Николаевна',
+      subject: 'английский',
+      classId: null,
+      active: true
+    }
   });
   await Subgroup.findOrCreate({
     where: { id: 'firfarova' },
-    defaults: { division: 'Английский язык', name: 'Фирфарова', teacher: 'Фирфарова Валерия Михайловна', subject: 'английский', classId: null, active: true }
+    defaults: {
+      division: 'Английский язык',
+      name: 'Фирфарова',
+      teacher: 'Фирфарова Валерия Михайловна',
+      subject: 'английский',
+      classId: null,
+      active: true
+    }
   });
   // Бэкфилл существующих schedule без classId (legacy rows)
   try {
@@ -593,7 +644,10 @@ async function runDataMigrations() {
   const migDir = path.join(__dirname, '..', '..', 'scripts', 'data-migrations');
   let files = [];
   try {
-    files = fs.readdirSync(migDir).filter((f) => f.endsWith('.js')).sort();
+    files = fs
+      .readdirSync(migDir)
+      .filter((f) => f.endsWith('.js'))
+      .sort();
   } catch (_e) {
     void _e;
     return;
@@ -684,15 +738,27 @@ async function syncDatabase() {
       const qii = sequelize.getQueryInterface();
       const ddesc = await qii.describeTable('schedules').catch(() => null);
       if (ddesc && !ddesc.classId) {
-        await qii.addColumn('schedules', 'classId', { type: Sequelize.DataTypes.STRING(10), allowNull: false, defaultValue: '10А' });
+        await qii.addColumn('schedules', 'classId', {
+          type: Sequelize.DataTypes.STRING(10),
+          allowNull: false,
+          defaultValue: '10А'
+        });
         logger.info('✅ Prelim миграция: добавлен schedules.classId');
       }
       if (ddesc && !ddesc.trackId) {
-        await qii.addColumn('schedules', 'trackId', { type: Sequelize.DataTypes.STRING(20), allowNull: true, defaultValue: null });
+        await qii.addColumn('schedules', 'trackId', {
+          type: Sequelize.DataTypes.STRING(20),
+          allowNull: true,
+          defaultValue: null
+        });
         logger.info('✅ Prelim миграция: добавлен schedules.trackId');
       }
       if (ddesc && !ddesc.subgroupId) {
-        await qii.addColumn('schedules', 'subgroupId', { type: Sequelize.DataTypes.STRING(40), allowNull: true, defaultValue: null });
+        await qii.addColumn('schedules', 'subgroupId', {
+          type: Sequelize.DataTypes.STRING(40),
+          allowNull: true,
+          defaultValue: null
+        });
         logger.info('✅ Prelim миграция: добавлен schedules.subgroupId');
       }
     } catch (preMig) {
@@ -724,19 +790,34 @@ async function syncDatabase() {
       const qi = sequelize.getQueryInterface();
       const desc = await qi.describeTable('schedules');
       if (!desc.classId) {
-        await qi.addColumn('schedules', 'classId', { type: Sequelize.DataTypes.STRING(10), allowNull: false, defaultValue: '10А' });
+        await qi.addColumn('schedules', 'classId', {
+          type: Sequelize.DataTypes.STRING(10),
+          allowNull: false,
+          defaultValue: '10А'
+        });
         logger.info('✅ Миграция: добавлен schedules.classId');
       }
       if (!desc.trackId) {
-        await qi.addColumn('schedules', 'trackId', { type: Sequelize.DataTypes.STRING(20), allowNull: true, defaultValue: null });
+        await qi.addColumn('schedules', 'trackId', {
+          type: Sequelize.DataTypes.STRING(20),
+          allowNull: true,
+          defaultValue: null
+        });
         logger.info('✅ Миграция: добавлен schedules.trackId');
       }
       if (!desc.subgroupId) {
-        await qi.addColumn('schedules', 'subgroupId', { type: Sequelize.DataTypes.STRING(40), allowNull: true, defaultValue: null });
+        await qi.addColumn('schedules', 'subgroupId', {
+          type: Sequelize.DataTypes.STRING(40),
+          allowNull: true,
+          defaultValue: null
+        });
         logger.info('✅ Миграция: добавлен schedules.subgroupId');
       }
       // Индексы V6
-      const schedIdx = await sequelize.query("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='schedules'", { type: Sequelize.QueryTypes.SELECT });
+      const schedIdx = await sequelize.query(
+        "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='schedules'",
+        { type: Sequelize.QueryTypes.SELECT }
+      );
       const schedIdxNames = schedIdx.map((r) => r.name);
       // Legacy уникальность по (dayOfWeek, lessonNumber) блокирует ортогональные аудитории — дропаем и заменяем на неуникальный
       if (schedIdxNames.includes('unique_lesson_per_day')) {
@@ -748,7 +829,10 @@ async function syncDatabase() {
         }
       }
       // Пересчитываем после дропа
-      const schedIdxAfter = await sequelize.query("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='schedules'", { type: Sequelize.QueryTypes.SELECT });
+      const schedIdxAfter = await sequelize.query(
+        "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='schedules'",
+        { type: Sequelize.QueryTypes.SELECT }
+      );
       const schedIdxNamesAfter = schedIdxAfter.map((r) => r.name);
       if (!schedIdxNamesAfter.includes('idx_schedules_day_lesson')) {
         try {
@@ -759,7 +843,10 @@ async function syncDatabase() {
         }
       }
       if (!schedIdxNamesAfter.includes('unique_lesson_per_audience')) {
-        await qi.addIndex('schedules', ['classId', 'dayOfWeek', 'lessonNumber', 'trackId', 'subgroupId'], { unique: true, name: 'unique_lesson_per_audience' });
+        await qi.addIndex('schedules', ['classId', 'dayOfWeek', 'lessonNumber', 'trackId', 'subgroupId'], {
+          unique: true,
+          name: 'unique_lesson_per_audience'
+        });
         logger.info('✅ Миграция: создан индекс unique_lesson_per_audience');
       }
       if (!schedIdxNames.includes('schedules_class_id')) {
@@ -777,7 +864,10 @@ async function syncDatabase() {
       } catch (_dropHw) {
         void _dropHw;
       }
-      const hwIdx = await sequelize.query("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='homeworks'", { type: Sequelize.QueryTypes.SELECT });
+      const hwIdx = await sequelize.query(
+        "SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='homeworks'",
+        { type: Sequelize.QueryTypes.SELECT }
+      );
       const hwIdxNames = hwIdx.map((r) => r.name);
       if (hwIdxNames.includes('unique_homework_per_date')) {
         logger.info('✅ Миграция: удалён legacy unique_homework_per_date');
@@ -869,7 +959,18 @@ async function syncDatabase() {
     // Попытка безопасно восстановить отсутствующие таблицы по-отдельности.
     try {
       // Подключаем модели динамически, чтобы гарантировать их регистрацию в sequelize
-      const { Setting, Schedule, Homework, LessonTime, Class, Track, Subgroup, User, UserEvent, UserProfile } = require('../models');
+      const {
+        Setting,
+        Schedule,
+        Homework,
+        LessonTime,
+        Class,
+        Track,
+        Subgroup,
+        User,
+        UserEvent,
+        UserProfile
+      } = require('../models');
 
       // P1 item 1: колонки subgroups v2 до per-model sync (та же причина — subgroups_division)
       try {
@@ -912,7 +1013,10 @@ async function syncDatabase() {
         await seedFoundationIdempotent();
         logger.info('✅ V6 foundation seeded (fallback).');
       } catch (foundationFallbackErr) {
-        logger.warn('⚠️ V6 foundation seeding failed (fallback):', foundationFallbackErr.message || foundationFallbackErr);
+        logger.warn(
+          '⚠️ V6 foundation seeding failed (fallback):',
+          foundationFallbackErr.message || foundationFallbackErr
+        );
       }
       try {
         const { syncAudienceCatalog } = require('../utils/audienceLoader');
@@ -941,7 +1045,9 @@ async function syncDatabase() {
     if (!fkOn) success = false;
   }
   if (!success) {
-    logger.error('❌ syncDatabase: основной путь не завершён, схема не подтверждена — запуск при таком результате небезопасен');
+    logger.error(
+      '❌ syncDatabase: основной путь не завершён, схема не подтверждена — запуск при таком результате небезопасен'
+    );
   }
   return success;
 }

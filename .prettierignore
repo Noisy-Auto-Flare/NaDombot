@@ -3,3 +3,6 @@ data
 dist
 coverage
 .omo
+package-lock.json
+docs/
+config/audience.example.json

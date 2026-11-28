@@ -124,9 +124,7 @@ test('testConnection() === false → ошибка, exit(1), syncDatabase и laun
     expect(exitSpy).toHaveBeenCalledWith(1);
     expect(mockSyncDatabase).not.toHaveBeenCalled();
     expect(mockBot.launch).not.toHaveBeenCalled();
-    expect(mockLogger.error).toHaveBeenCalledWith(
-      'Не удалось подключиться к базе данных. Проверьте настройки.'
-    );
+    expect(mockLogger.error).toHaveBeenCalledWith('Не удалось подключиться к базе данных. Проверьте настройки.');
   } finally {
     exitSpy.mockRestore();
   }

@@ -10,7 +10,7 @@ const WEEKDAY_MAP = {
   Thu: 3,
   Fri: 4,
   Sat: 5,
-  Sun: 6,
+  Sun: 6
 };
 
 function getMoscowParts(date) {
@@ -23,7 +23,7 @@ function getMoscowParts(date) {
     minute: '2-digit',
     weekday: 'short',
     hour12: false,
-    hourCycle: 'h23',
+    hourCycle: 'h23'
   });
   const parts = dtf.formatToParts(date);
   const map = {};
@@ -239,5 +239,5 @@ module.exports = {
   getMoscowToday,
   parseCalendarDate,
   parseHHMM,
-  isTimeBetween,
+  isTimeBetween
 };

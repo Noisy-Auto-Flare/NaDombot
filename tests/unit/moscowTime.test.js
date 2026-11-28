@@ -7,7 +7,7 @@ const {
   parseCalendarDate,
   parseHHMM,
   isTimeBetween,
-  getMoscowDayOfWeek,
+  getMoscowDayOfWeek
 } = require('../../src/utils/moscowTime');
 
 describe('moscowTime', () => {
@@ -149,7 +149,7 @@ describe('moscowTime', () => {
       '2026-12-01T00:00:00Z',
       'not-a-date',
       '',
-      null,
+      null
     ])('невалидная дата %p → Invalid calendar date', (value) => {
       expect(() => parseCalendarDate(value)).toThrow(/Invalid calendar date/);
     });

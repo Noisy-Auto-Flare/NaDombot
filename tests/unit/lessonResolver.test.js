@@ -9,7 +9,7 @@ function makeBellMap() {
     [4, { start: '11:35', end: '12:20' }],
     [5, { start: '12:40', end: '13:25' }],
     [6, { start: '13:35', end: '14:20' }],
-    [7, { start: '14:30', end: '15:15' }],
+    [7, { start: '14:30', end: '15:15' }]
   ]);
 }
 
@@ -22,7 +22,7 @@ function makeScheduleRows() {
     { lessonNumber: 4, subjectName: 'История', dayOfWeek: 0, room: '110' },
     { lessonNumber: 5, subjectName: 'Английский', dayOfWeek: 0, room: '212' },
     { lessonNumber: 6, subjectName: 'Биология', dayOfWeek: 0, room: '312' },
-    { lessonNumber: 7, subjectName: 'Физкультура', dayOfWeek: 0, room: 'Gym' },
+    { lessonNumber: 7, subjectName: 'Физкультура', dayOfWeek: 0, room: 'Gym' }
   ];
 }
 
@@ -59,7 +59,7 @@ describe('lessonResolver - resolveCurrentLesson', () => {
     const scheduleRows = [
       { lessonNumber: 1, subjectName: 'Русский', dayOfWeek: 0, room: '101' },
       { lessonNumber: 2, subjectName: 'Математика', dayOfWeek: 0, room: '205' },
-      { lessonNumber: 3, subjectName: 'Физика', dayOfWeek: 0, room: '301' },
+      { lessonNumber: 3, subjectName: 'Физика', dayOfWeek: 0, room: '301' }
     ];
     const now = moscowDate('09:16');
     const result = resolveCurrentLesson({ now, scheduleRows, bellMap });
@@ -106,7 +106,7 @@ describe('lessonResolver - resolveCurrentLesson', () => {
     const scheduleRows = [
       { lessonNumber: 1, subjectName: 'Русский', dayOfWeek: 0, room: '101' },
       // lesson 2 missing
-      { lessonNumber: 3, subjectName: 'Физика', dayOfWeek: 0, room: '205' },
+      { lessonNumber: 3, subjectName: 'Физика', dayOfWeek: 0, room: '205' }
     ];
     const now = moscowDate('09:30'); // lesson 2 time
     const result = resolveCurrentLesson({ now, scheduleRows, bellMap });
@@ -136,9 +136,7 @@ describe('lessonResolver - resolveCurrentLesson', () => {
 
   test('handles room=null returns room null but status lesson', () => {
     const bellMap = makeBellMap();
-    const scheduleRows = [
-      { lessonNumber: 2, subjectName: 'Математика', dayOfWeek: 0, room: null },
-    ];
+    const scheduleRows = [{ lessonNumber: 2, subjectName: 'Математика', dayOfWeek: 0, room: null }];
     const now = moscowDate('09:30');
     const result = resolveCurrentLesson({ now, scheduleRows, bellMap });
     expect(result.status).toBe('lesson');
@@ -152,7 +150,7 @@ describe('lessonResolver - resolveCurrentLesson', () => {
     const result = resolveCurrentLesson({
       now: { hours: 9, minutes: 30 },
       scheduleRows,
-      bellMap,
+      bellMap
     });
     expect(result.status).toBe('lesson');
     expect(result.room).toBe('304');

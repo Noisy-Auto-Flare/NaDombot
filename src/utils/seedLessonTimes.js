@@ -10,7 +10,7 @@ const DEFAULT_LESSON_TIMES = [
   { lessonNumber: 7, startTime: '14:25', endTime: '15:10' },
   { lessonNumber: 8, startTime: '15:25', endTime: '16:10' },
   { lessonNumber: 9, startTime: '16:25', endTime: '17:10' },
-  { lessonNumber: 10, startTime: '17:25', endTime: '18:10' },
+  { lessonNumber: 10, startTime: '17:25', endTime: '18:10' }
 ];
 
 /**

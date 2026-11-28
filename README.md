@@ -18,15 +18,18 @@ Telegram-бот для ведения домашнего задания по ш�
 ```bash
 npm ci                 # чистая установка по package-lock.json
 npm run lint           # eslint src scripts tests
+npm run format:check   # prettier --check . (без записи)
 npm test               # jest без сбора покрытия
 npm run test:coverage  # jest + порог 45/38/50/45 (statements/branches/functions/lines)
 ```
 
-Текущее свежее покрытие (all-source): statements 50.81, branches 41.78, functions 55.32, lines 51.38 — порог проходит.
+Текущее свежее покрытие (all-source): statements 59.67, branches 50.49, functions 66.25, lines 60.23 — порог проходит.
 
 Дополнительно: `npm run check-boot` (smoke-check схемы на временной SQLite через `SQLITE_PATH`/`--db`, legacy-repair и строгий контракт `syncDatabase() === true` на обоих прогонах) и `npm run seed:10a` (идемпотентный сид расписания 10а).
 
 `startBot` запускает бота только если `syncDatabase()` вернул строго `true`; `false`, `undefined` и любое другое значение → ошибка в лог и `process.exit(1)`.
+
+Схема обновляется через `sequelize.sync()` + ручные column/index-миграции в `src/config/database.js`. Одноразовые миграции данных лежат в `scripts/data-migrations/*.js` и применяются через таблицу-леджер `data_migrations` (каждая в транзакции, уже применённые пропускаются).
 
 ## Новые возможности
 
@@ -100,6 +103,8 @@ docker compose exec -T bot node scripts/import-db.js --yes --allow-user-wipe < b
 ## Приватность и бэкапы
 
 Телеметрия минимизирована: таблица `user_events` хранит только технические события и чистится по ретеншну (60 дней). При этом экспорт `backup.json` может содержать персональные данные (Telegram ID, профили, историю событий) — храните бэкапы приватно, не публикуйте их и удаляйте после переноса.
+
+Логи не содержат SQL и параметров запросов: `logger.safeError(err)` отдаёт только `{ name, code, message }`, маскирует SQL/`SQLITE_`/`parameters`/`stack` в `database error` и обрезает сообщение до 200 символов.
 
 ---
 

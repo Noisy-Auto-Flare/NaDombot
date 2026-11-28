@@ -10,6 +10,7 @@
     "import-db": "node scripts/import-db.js",
     "lint": "eslint src scripts tests",
     "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "jest --coverage=false",
     "test:coverage": "jest --coverage",
     "test:watch": "jest --watch",

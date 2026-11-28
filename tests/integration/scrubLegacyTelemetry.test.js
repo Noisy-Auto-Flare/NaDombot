@@ -126,7 +126,9 @@ describe('004-scrub-legacy-telemetry', () => {
     expect(user.lastAction).toBeNull();
 
     // Нигде в сырых данных не осталось секрета
-    const rawEvents = await sequelize.query('SELECT payload, meta FROM user_events', { type: sequelize.QueryTypes.SELECT });
+    const rawEvents = await sequelize.query('SELECT payload, meta FROM user_events', {
+      type: sequelize.QueryTypes.SELECT
+    });
     expect(JSON.stringify(rawEvents)).not.toContain('SuperSecret123');
     const rawUsers = await sequelize.query('SELECT lastAction FROM users', { type: sequelize.QueryTypes.SELECT });
     expect(JSON.stringify(rawUsers)).not.toContain('SuperSecret123');

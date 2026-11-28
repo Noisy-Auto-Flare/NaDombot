@@ -49,24 +49,49 @@ beforeAll(async () => {
   await setHomeworkVisibility('shared');
 
   bio = await scheduleService.create({
-    dayOfWeek: 0, lessonNumber: 3, subjectName: 'Биология', room: '3026',
-    classId: '10А', trackId: null, subgroupId: null
+    dayOfWeek: 0,
+    lessonNumber: 3,
+    subjectName: 'Биология',
+    room: '3026',
+    classId: '10А',
+    trackId: null,
+    subgroupId: null
   });
   informTech = await scheduleService.create({
-    dayOfWeek: 0, lessonNumber: 2, subjectName: 'Информатика', room: '1058',
-    classId: '10А', trackId: 'tech', subgroupId: null
+    dayOfWeek: 0,
+    lessonNumber: 2,
+    subjectName: 'Информатика',
+    room: '1058',
+    classId: '10А',
+    trackId: 'tech',
+    subgroupId: null
   });
   informSoc = await scheduleService.create({
-    dayOfWeek: 0, lessonNumber: 2, subjectName: 'Информатика', room: '2040',
-    classId: '10А', trackId: 'soc', subgroupId: null
+    dayOfWeek: 0,
+    lessonNumber: 2,
+    subjectName: 'Информатика',
+    room: '2040',
+    classId: '10А',
+    trackId: 'soc',
+    subgroupId: null
   });
   engBelova = await scheduleService.create({
-    dayOfWeek: 2, lessonNumber: 3, subjectName: 'Английский', room: '4005',
-    classId: '10А', trackId: null, subgroupId: 'belova'
+    dayOfWeek: 2,
+    lessonNumber: 3,
+    subjectName: 'Английский',
+    room: '4005',
+    classId: '10А',
+    trackId: null,
+    subgroupId: 'belova'
   });
   engFirfarova = await scheduleService.create({
-    dayOfWeek: 2, lessonNumber: 3, subjectName: 'Английский', room: 'библ',
-    classId: '10А', trackId: null, subgroupId: 'firfarova'
+    dayOfWeek: 2,
+    lessonNumber: 3,
+    subjectName: 'Английский',
+    room: 'библ',
+    classId: '10А',
+    trackId: null,
+    subgroupId: 'firfarova'
   });
 
   await User.create({ userId: TECH, firstName: 'Ivan', username: 'ivan' });
@@ -128,9 +153,7 @@ describe('A5-режим «всё»: disambiguation при >1 варианте', 
 
     const all = replyTexts(calls).join('\n');
     expect(all).toContain('несколько вариантов');
-    expect(ctx.wizard.state.pendingPick).toEqual(
-      expect.arrayContaining([informTech.id, informSoc.id])
-    );
+    expect(ctx.wizard.state.pendingPick).toEqual(expect.arrayContaining([informTech.id, informSoc.id]));
     // уточнение — курсор стоит, ждём кнопку
     expect(ctx.wizard.cursor).toBe(1);
 
@@ -210,9 +233,7 @@ describe('A3: наблюдатель видит обе строки с тега�
     await setHomeworkVisibility('personal');
     try {
       const data = await getHomeworkForDate(OBS, MONDAY);
-      expect(data.schedules.map((s) => s.id)).toEqual(
-        expect.arrayContaining([bio.id, informTech.id, informSoc.id])
-      );
+      expect(data.schedules.map((s) => s.id)).toEqual(expect.arrayContaining([bio.id, informTech.id, informSoc.id]));
       const tagCtx = await getTagContext();
       const text = formatHomeworkMerged(data, tagCtx);
       expect(text).not.toContain('прога тех');

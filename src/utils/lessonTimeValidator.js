@@ -51,5 +51,5 @@ module.exports = {
   ValidationError,
   validateHHMM,
   validateLessonNumber,
-  validateTimeRange,
+  validateTimeRange
 };

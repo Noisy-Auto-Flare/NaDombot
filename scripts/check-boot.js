@@ -262,10 +262,9 @@ async function main() {
   const { QueryTypes } = require('sequelize');
   let existingTables = [];
   try {
-    const rows = await sequelize.query(
-      "SELECT name FROM sqlite_master WHERE type='table'",
-      { type: QueryTypes.SELECT }
-    );
+    const rows = await sequelize.query("SELECT name FROM sqlite_master WHERE type='table'", {
+      type: QueryTypes.SELECT
+    });
     existingTables = rows.map((r) => r.name);
   } catch (e) {
     fail('список таблиц', e.message);
@@ -319,10 +318,9 @@ async function main() {
 
   // --- 4. schema_version ---
   try {
-    const sv = await sequelize.query(
-      "SELECT value FROM settings WHERE key='schema_version'",
-      { type: QueryTypes.SELECT }
-    );
+    const sv = await sequelize.query("SELECT value FROM settings WHERE key='schema_version'", {
+      type: QueryTypes.SELECT
+    });
     const { SCHEMA_VERSION: EXPECTED_SCHEMA_VERSION } = require('../src/config/database');
     if (sv[0] && sv[0].value === EXPECTED_SCHEMA_VERSION) ok(`schema_version='${EXPECTED_SCHEMA_VERSION}'`);
     else fail(`schema_version='${EXPECTED_SCHEMA_VERSION}'`, sv[0] ? `value=${sv[0].value}` : 'строки нет');

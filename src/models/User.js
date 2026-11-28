@@ -98,11 +98,7 @@ const User = sequelize.define(
   {
     tableName: 'users',
     timestamps: true,
-    indexes: [
-      { fields: ['classId'] },
-      { fields: ['trackId'] },
-      { fields: ['subgroupId'] }
-    ]
+    indexes: [{ fields: ['classId'] }, { fields: ['trackId'] }, { fields: ['subgroupId'] }]
   }
 );
 

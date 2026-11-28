@@ -15,11 +15,15 @@ const TEXT_FALLBACK_HINT =
 async function handleTextFallback(ctx) {
   try {
     if (ctx.scene && ctx.scene.current) return false;
-  } catch (_e) { void _e; }
+  } catch (_e) {
+    void _e;
+  }
   let text = '';
   try {
     text = ctx.message && ctx.message.text ? ctx.message.text.trim() : '';
-  } catch (_e) { text = ''; }
+  } catch (_e) {
+    text = '';
+  }
   if (!text || text.startsWith('/')) return false;
   try {
     const { findNextLesson } = require('../utils/scheduleUtils');
@@ -39,10 +43,14 @@ async function handleTextFallback(ctx) {
       );
       return true;
     }
-  } catch (_e) { void _e; }
+  } catch (_e) {
+    void _e;
+  }
   try {
     await ctx.reply(TEXT_FALLBACK_HINT);
-  } catch (_e) { void _e; }
+  } catch (_e) {
+    void _e;
+  }
   return true;
 }
 

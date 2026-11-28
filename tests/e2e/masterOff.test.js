@@ -41,16 +41,31 @@ beforeAll(async () => {
   await User.create({ userId: NOBODY, firstName: 'No', username: 'nobody' });
 
   bio = await scheduleService.create({
-    dayOfWeek: 0, lessonNumber: 3, subjectName: 'Биология', room: '3026',
-    classId: '10А', trackId: null, subgroupId: null
+    dayOfWeek: 0,
+    lessonNumber: 3,
+    subjectName: 'Биология',
+    room: '3026',
+    classId: '10А',
+    trackId: null,
+    subgroupId: null
   });
   informTech = await scheduleService.create({
-    dayOfWeek: 0, lessonNumber: 2, subjectName: 'Информатика', room: '1058',
-    classId: '10А', trackId: 'tech', subgroupId: null
+    dayOfWeek: 0,
+    lessonNumber: 2,
+    subjectName: 'Информатика',
+    room: '1058',
+    classId: '10А',
+    trackId: 'tech',
+    subgroupId: null
   });
   informSoc = await scheduleService.create({
-    dayOfWeek: 0, lessonNumber: 2, subjectName: 'Информатика', room: '2040',
-    classId: '10А', trackId: 'soc', subgroupId: null
+    dayOfWeek: 0,
+    lessonNumber: 2,
+    subjectName: 'Информатика',
+    room: '2040',
+    classId: '10А',
+    trackId: 'soc',
+    subgroupId: null
   });
 
   await Homework.create({ userId: NOBODY, scheduleId: bio.id, date: MONDAY_STR, content: 'био общая' });
@@ -66,14 +81,10 @@ afterAll(async () => {
 describe('A7: мастер ВЫКЛ — все видят склейку, вопросов нет', () => {
   test('без профиля: расписание дня — все варианты, merged-view с тегами', async () => {
     const schedules = await getScheduleForDay(0, null);
-    expect(schedules.map((s) => s.id)).toEqual(
-      expect.arrayContaining([bio.id, informTech.id, informSoc.id])
-    );
+    expect(schedules.map((s) => s.id)).toEqual(expect.arrayContaining([bio.id, informTech.id, informSoc.id]));
 
     const data = await getHomeworkForDate(NOBODY, MONDAY);
-    expect(data.schedules.map((s) => s.id)).toEqual(
-      expect.arrayContaining([bio.id, informTech.id, informSoc.id])
-    );
+    expect(data.schedules.map((s) => s.id)).toEqual(expect.arrayContaining([bio.id, informTech.id, informSoc.id]));
     const tagCtx = await getTagContext();
     const text = formatHomeworkMerged(data, tagCtx);
     expect(text).toContain('2. Информатика [Тех]');
@@ -97,8 +108,8 @@ describe('A7: мастер ВЫКЛ — все видят склейку, воп
   test('forced all на уровне предикатов', () => {
     expect(getEffectiveScope({ classId: '10А', scope: 'own' }, false)).toBe('all');
     expect(getEffectiveScope(null, false)).toBe('all');
-    expect(
-      isVisibleWithScope({ classId: '10А', trackId: 'tech' }, { classId: '10А', trackId: 'soc' }, false)
-    ).toBe(true);
+    expect(isVisibleWithScope({ classId: '10А', trackId: 'tech' }, { classId: '10А', trackId: 'soc' }, false)).toBe(
+      true
+    );
   });
 });

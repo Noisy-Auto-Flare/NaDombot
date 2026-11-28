@@ -48,7 +48,9 @@ function formatCurrentLessonMessage(result) {
 
   if (result.status === 'lesson') {
     const lines = [];
-    lines.push(`🏫 Сейчас ${result.lessonNumber} урок — ${s(result.subjectName)}, каб. ${r(result.room)} (${range(result.currentBell)})`);
+    lines.push(
+      `🏫 Сейчас ${result.lessonNumber} урок — ${s(result.subjectName)}, каб. ${r(result.room)} (${range(result.currentBell)})`
+    );
     if (nowMinutes !== null && result.currentBell) {
       try {
         const remaining = parseHHMM(result.currentBell.end) - nowMinutes;
@@ -60,7 +62,10 @@ function formatCurrentLessonMessage(result) {
     if (result.nextBell && result.currentBell) {
       try {
         const breakDur = parseHHMM(result.nextBell.start) - parseHHMM(result.currentBell.end);
-        if (breakDur > 0) lines.push(`☕ Перемена после урока: ${minsToStr(breakDur)} (${result.currentBell.end}–${result.nextBell.start})`);
+        if (breakDur > 0)
+          lines.push(
+            `☕ Перемена после урока: ${minsToStr(breakDur)} (${result.currentBell.end}–${result.nextBell.start})`
+          );
       } catch (_e) {
         void _e;
       }
@@ -176,5 +181,5 @@ module.exports = {
   formatBellRow,
   formatBellSchedule,
   formatBellMap,
-  formatCurrentLessonMessage,
+  formatCurrentLessonMessage
 };

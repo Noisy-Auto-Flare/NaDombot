@@ -36,6 +36,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Formatting check
+        run: npm run format:check
+
       - name: Tests with coverage gate
         run: npm run test:coverage -- --runInBand
 

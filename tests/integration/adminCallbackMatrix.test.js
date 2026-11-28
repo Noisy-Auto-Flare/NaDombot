@@ -40,10 +40,7 @@ jest.mock('../../src/utils/cleanup', () => ({
 const { sequelize, syncDatabase } = require('../../src/config/database');
 const { Schedule, Homework, LessonTime, Setting } = require('../../src/models');
 const { createMockCtx, replyTexts, replyButtons } = require('../e2e/mockCtx');
-const {
-  ADMIN_DENIED_MESSAGE,
-  isAdminMiddleware
-} = require('../../src/middleware/isAdmin');
+const { ADMIN_DENIED_MESSAGE, isAdminMiddleware } = require('../../src/middleware/isAdmin');
 const settings = require('../../src/utils/settings');
 const manageScheduleScene = require('../../src/scenes/manageScheduleScene');
 

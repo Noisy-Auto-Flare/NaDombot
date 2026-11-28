@@ -31,7 +31,12 @@ async function resolveAudienceOpts(ctx) {
     const { getUserProfile } = require('../utils/userProfile');
     const p = await getUserProfile(ctx.from && ctx.from.id);
     if (!p || !p.classId) return null;
-    return { classId: p.classId, trackId: p.trackId || null, subgroupId: p.subgroupId || null, scope: p.scope || 'own' };
+    return {
+      classId: p.classId,
+      trackId: p.trackId || null,
+      subgroupId: p.subgroupId || null,
+      scope: p.scope || 'own'
+    };
   } catch (_e) {
     return null;
   }
@@ -740,7 +745,8 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
     }
 
     const content = ctx.message.text.trim();
-    const { scheduleId, date, subjectName, selectedSchedule, pendingMode, seenLastId, seenUpdatedAt } = ctx.wizard.state;
+    const { scheduleId, date, subjectName, selectedSchedule, pendingMode, seenLastId, seenUpdatedAt } =
+      ctx.wizard.state;
 
     if (pendingMode == null) {
       await ctx.reply('Выбери действие кнопками: ➕ Добавить / 🔄 Заменить / ❌ Отмена');
@@ -826,7 +832,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
       }
 
       // date — календарная: день её собственных Y-M-D
-    const dayOfWeek = getCalendarDayOfWeek(date);
+      const dayOfWeek = getCalendarDayOfWeek(date);
       const lessonNumber = selectedSchedule ? selectedSchedule.lessonNumber : '';
 
       await ctx.reply(

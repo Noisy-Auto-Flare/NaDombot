@@ -28,11 +28,7 @@ jest.mock('../../src/utils/scheduleUtils', () => {
 
 const { buildTrackKeyboard, dismissKeyboard } = require('../../src/scenes/selectProfileScene');
 const { showVariantPicker } = require('../../src/scenes/addHomeworkScene');
-const {
-  buildDateKeyboard,
-  showDateVariantPicker,
-  humanDateLabel
-} = require('../../src/scenes/addHomeworkOnDateScene');
+const { buildDateKeyboard, showDateVariantPicker, humanDateLabel } = require('../../src/scenes/addHomeworkOnDateScene');
 const { isSubgroupOnlyChoice, buildAudienceTag } = require('../../src/utils/audience');
 const { buildQuickPickLabel } = require('../../src/utils/recentLessons');
 
@@ -112,9 +108,7 @@ describe('F10: теги в quick-pick', () => {
 
   test('подпись кнопки: 📚 Английский [Белова] (3 урок), общая — без тега', () => {
     expect(buildQuickPickLabel(EN_BELOVA, TAG_CTX)).toBe('📚 Английский [Белова] (3 урок)');
-    expect(buildQuickPickLabel({ ...EN_BELOVA, subgroupId: null, room: null }, TAG_CTX)).toBe(
-      '📚 Английский (3 урок)'
-    );
+    expect(buildQuickPickLabel({ ...EN_BELOVA, subgroupId: null, room: null }, TAG_CTX)).toBe('📚 Английский (3 урок)');
   });
 });
 
@@ -144,9 +138,7 @@ describe('F11: умный disambiguation', () => {
     expect(buttons.map((b) => b.text)).toEqual(
       expect.arrayContaining(['Белова Ирина Николаевна', 'Фирфарова Валерия Михайловна'])
     );
-    expect(buttons.map((b) => b.callback_data)).toEqual(
-      expect.arrayContaining(['hw_pick:11', 'hw_pick:12'])
-    );
+    expect(buttons.map((b) => b.callback_data)).toEqual(expect.arrayContaining(['hw_pick:11', 'hw_pick:12']));
     expect(ctx.wizard.state.pendingPick).toEqual([11, 12]);
   });
 

@@ -70,5 +70,5 @@ module.exports = {
   validateSubject,
   validateRoom,
   parseRoomInput,
-  parseLessonInput,
+  parseLessonInput
 };

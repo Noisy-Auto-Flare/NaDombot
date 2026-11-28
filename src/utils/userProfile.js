@@ -74,9 +74,22 @@ async function setUserProfile(userId, { classId, trackId, subgroupId, scope }) {
     logger.error('setUserProfile upsert', e.message || e);
     // fallback: create or update manually
     if (existing) {
-      await existing.update({ classId: normClassId, trackId: finalTrackId, subgroupId: finalSubgroupId, scope: finalScope, version });
+      await existing.update({
+        classId: normClassId,
+        trackId: finalTrackId,
+        subgroupId: finalSubgroupId,
+        scope: finalScope,
+        version
+      });
     } else {
-      await UserProfile.create({ userId, classId: normClassId, trackId: finalTrackId, subgroupId: finalSubgroupId, scope: finalScope, version });
+      await UserProfile.create({
+        userId,
+        classId: normClassId,
+        trackId: finalTrackId,
+        subgroupId: finalSubgroupId,
+        scope: finalScope,
+        version
+      });
     }
   }
 
@@ -84,7 +97,13 @@ async function setUserProfile(userId, { classId, trackId, subgroupId, scope }) {
   try {
     const [user] = await User.findOrCreate({
       where: { userId },
-      defaults: { userId, firstName: 'unknown', classId: normClassId, trackId: finalTrackId, subgroupId: finalSubgroupId }
+      defaults: {
+        userId,
+        firstName: 'unknown',
+        classId: normClassId,
+        trackId: finalTrackId,
+        subgroupId: finalSubgroupId
+      }
     });
     if (user) {
       await user.update({ classId: normClassId, trackId: finalTrackId, subgroupId: finalSubgroupId });
@@ -92,7 +111,10 @@ async function setUserProfile(userId, { classId, trackId, subgroupId, scope }) {
   } catch (e) {
     // User may not exist yet — try direct update, ignore error
     try {
-      await User.update({ classId: normClassId, trackId: finalTrackId, subgroupId: finalSubgroupId }, { where: { userId } });
+      await User.update(
+        { classId: normClassId, trackId: finalTrackId, subgroupId: finalSubgroupId },
+        { where: { userId } }
+      );
     } catch (_e2) {
       logger.error('setUserProfile User denorm', e.message || e);
     }
@@ -107,7 +129,13 @@ async function setUserProfile(userId, { classId, trackId, subgroupId, scope }) {
  */
 async function getAvailableClasses() {
   try {
-    return await Class.findAll({ where: { enabled: true }, order: [['grade', 'ASC'], ['letter', 'ASC']] });
+    return await Class.findAll({
+      where: { enabled: true },
+      order: [
+        ['grade', 'ASC'],
+        ['letter', 'ASC']
+      ]
+    });
   } catch (e) {
     logger.error('getAvailableClasses', e.message || e);
     return [];
