@@ -43,7 +43,7 @@ Telegram bot-diary for homework (school 10a). Node.js 22 LTS + Telegraf 4 + Sequ
 | Weekly/ завтра formatting      | `src/utils/scheduleUtils.js`, `src/utils/scheduleFormatter.js`, `src/utils/dateUtils.js` | `getHomeworkForDate/Week`, `formatWeeklySchedule`                                                                                                   |
 | DB init + broken-schema fix    | `src/config/database.js`                                                                 | detects legacy uniques, repairs table, `sequelize.sync()` + manual column/index migrations                                                          |
 | Keyboards                      | `src/utils/keyboards.js`                                                                 | `cancelKeyboard`, `backKeyboard`, `backToMenuKeyboard`, `adminBackKeyboard`, `homeworkCancelKeyboard`, `adminMainKeyboard`, `lessonsManageKeyboard` |
-| Retention cleanup              | `src/utils/cleanup.js`                                                                   | boot: `cleanupOldUserEvents` (60 дней) + daily job; `cleanupOldHomeworks` — только вручную                                                          |
+| Retention cleanup              | `src/utils/cleanup.js`                                                                   | boot: `cleanupOldUserEvents` (14 дней) + daily job; `cleanupOldHomeworks` — только вручную                                                          |
 | Seed 10 bells                  | `src/utils/seedLessonTimes.js`                                                           | creates only missing lesson numbers; never overwrites existing                                                                                      |
 | Docker / prod                  | `docker-compose.yml`, `Dockerfile`                                                       | SQLite-only, volume `sqlite_data:/app/data`                                                                                                         |
 
@@ -111,7 +111,7 @@ npm run format:check   # prettier --check . (CI gate, no writes)
 npm test               # jest --coverage=false
 npm run test:coverage  # jest --coverage (порог 45/38/50/45: statements/branches/functions/lines)
 npm run test:watch     # jest --watch
-npm run check-boot     # smoke-check схемы + строгий syncDatabase()===true (временная SQLite через --db/SQLITE_PATH)
+npm run check-boot     # smoke-check схемы + строгий syncDatabase()===true; без --db — temp-SQLite в os.tmpdir() (удаляется), --db — только явная копия, не прод-том
 npm run seed:10a       # идемпотентный сид расписания 10а
 npm run export-db      # node scripts/export-db.js > backup.json
 npm run import-db      # node scripts/import-db.js --yes < backup.json (дампы с users/userEvents → ещё --allow-user-wipe)
@@ -125,10 +125,11 @@ docker compose down            # stop (no -v!)
 
 - Env: `BOT_TOKEN` (required, throws if missing), `ADMIN_ID` (trim + string compare), `SQLITE_PATH` default `/app/data/db.sqlite` or `./data/db.sqlite`, `NODE_ENV` toggles Sequelize logging.
 - `ADMIN_ID` may be string/number; `isAdmin` делает `trim()`, пустой/отсутствующий → false (fail-closed), сравнивает `ctx.from.id.toString()`. Only admin sees `⚙️ Управление расписанием` and `👥 Режим`.
-- **Strict boot contract:** `syncDatabase()` → `true` только при полностью успешном основном пути; `startBot` запускает бота только при `synced === true`, иначе `logger.error` + `process.exit(1)`. `false`/`undefined` — отказ. `check-boot` проверяет оба прогона.
+- **Strict boot contract:** `syncDatabase()` → `true` только при полностью успешном основном пути; `startBot` запускает бота только при `synced === true`, иначе `logger.error` + `process.exit(1)`. `false`/`undefined` — отказ. `check-boot` проверяет оба прогона на временной БД.
+- **check-boot safety:** без `--db` скрипт всегда берёт свежую SQLite в `os.tmpdir()` и удаляет её в `finally` (вместе с `-wal`/`-shm`/`p0-backup`; `--keep` сохраняет). `SQLITE_PATH` не читается — в Docker там прод-том. `--db <путь>` — только явная копия; никогда не указывать на `data/db.sqlite` / `/app/data/db.sqlite`.
 - `logger.safeError(err)` → только `{name, code, message}`; SQL/`SQLITE_`/`parameters`/`stack` маскируются в `database error`, message обрезается до 200 символов. `logger.error/warn` нормализуют Error-аргументы автоматически и заменяют SQL-подобные строки на `database error`; произвольные строки без признаков SQL передаются как есть — за них отвечает вызывающий код.
 - Gotcha: `Schedule.sync()` auto-repair recreates table if old `UNIQUE(dayOfWeek)` / `UNIQUE(lessonNumber)` detected; backs up rows deduplicated by `dayOfWeek-lessonNumber`.
 - Gotcha: `lessonResolver` has schedule-aware `firstScheduled`/`lastScheduled` — `before`/`after` boundaries use scheduled lessons, not pure bell range.
-- Gotcha: `Homework` date is `DATEONLY` string `YYYY-MM-DD`; `cleanupOldHomeworks` больше не вызывается на boot (только вручную), на boot чистится `user_events` старше 60 дней.
+- Gotcha: `Homework` date is `DATEONLY` string `YYYY-MM-DD`; `cleanupOldHomeworks` больше не вызывается на boot (только вручную), на boot чистится `user_events` старше 14 дней; в `user_events` пишутся только команды и ошибки.
 - Gotcha: `scripts/seed-10a-schedule.js` — legacy (фильтр tech profile T, 10a); для мультипрофиля используйте `scripts/seed-10a-multiprofile.js` (`npm run seed:10a`).
-- Coverage baseline (fresh all-source, Node 22): statements 59.7, branches 50.55, functions 66.25, lines 60.32; gate 45/38/50/45.
+- Coverage baseline (fresh all-source, Node 22): statements 60.29, branches 50.93, functions 67.28, lines 60.88; gate 45/38/50/45.

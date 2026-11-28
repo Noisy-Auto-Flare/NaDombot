@@ -1,5 +1,5 @@
 /**
- * P3 — история ДЗ + ретеншн событий 60 дней + homeworkCount + durationMs/status.
+ * P3 — история ДЗ + ретеншн событий 14 дней + homeworkCount + durationMs/status.
  * Временный SQLITE_PATH, прод-БД не трогаем.
  */
 const fs = require('fs');
@@ -27,7 +27,7 @@ const {
   getHistoryWeek,
   formatHistoryCompact
 } = require('../../src/utils/history');
-const { cleanupOldUserEvents } = require('../../src/utils/cleanup');
+const { cleanupOldUserEvents, USER_EVENTS_RETENTION_DAYS } = require('../../src/utils/cleanup');
 const { incrementHomeworkCount } = require('../../src/utils/homeworkWrite');
 const { userTelemetry } = require('../../src/middleware/userTelemetry');
 
@@ -136,25 +136,36 @@ describe('P3 история за диапазон со скоупом («бол�
   });
 });
 
-describe('P3 ретеншн user_events 60 дней', () => {
-  test('старые события чистятся запросом, свежие и users целы', async () => {
-    const oldDate = new Date(Date.now() - 61 * 24 * 60 * 60 * 1000);
+describe('P3 ретеншн user_events 14 дней', () => {
+  test('15-дневные и 61-дневные события чистятся, свежие и users целы', async () => {
+    expect(USER_EVENTS_RETENTION_DAYS).toBe(14);
+
+    const oldDate = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000);
+    const veryOldDate = new Date(Date.now() - 61 * 24 * 60 * 60 * 1000);
+
     const oldEv = await UserEvent.create({ userId: TECH_ID, type: 'message', payload: 'old', status: 'ok' });
     await sequelize.query('UPDATE user_events SET createdAt = :d WHERE id = :id', {
       replacements: { d: oldDate.toISOString(), id: oldEv.id }
     });
+
+    const veryOldEv = await UserEvent.create({ userId: TECH_ID, type: 'message', payload: 'very-old', status: 'ok' });
+    await sequelize.query('UPDATE user_events SET createdAt = :d WHERE id = :id', {
+      replacements: { d: veryOldDate.toISOString(), id: veryOldEv.id }
+    });
+
     const freshEv = await UserEvent.create({ userId: TECH_ID, type: 'message', payload: 'fresh', status: 'ok' });
 
     const deleted = await cleanupOldUserEvents();
-    expect(deleted).toBeGreaterThanOrEqual(1);
+    expect(deleted).toBeGreaterThanOrEqual(2);
 
     const [rows] = await sequelize.query(
-      "SELECT COUNT(*) AS cnt FROM user_events WHERE createdAt < date('now','-60 days')"
+      "SELECT COUNT(*) AS cnt FROM user_events WHERE createdAt < date('now','-14 days')"
     );
     expect(Number(rows[0].cnt)).toBe(0);
 
     expect(await UserEvent.findByPk(freshEv.id)).toBeTruthy();
     expect(await UserEvent.findByPk(oldEv.id)).toBeNull();
+    expect(await UserEvent.findByPk(veryOldEv.id)).toBeNull();
     // users не трогаем
     expect(await User.findByPk(TECH_ID)).toBeTruthy();
   });
@@ -186,16 +197,16 @@ describe('P3 счётчик homeworkCount', () => {
 });
 
 describe('P3 durationMs/status в событиях', () => {
-  function mockCtx(uid) {
+  function mockCtx(uid, text = '/start') {
     return {
       from: { id: uid, username: 'tm', first_name: 'Tm', last_name: null, language_code: 'ru' },
       chat: { type: 'private' },
-      message: { text: 'привет' },
+      message: { text },
       updateType: 'message'
     };
   }
 
-  test('ok-путь: durationMs число, status ok', async () => {
+  test('ok-путь: durationMs число, status ok, type command', async () => {
     const uid = 3777;
     let nextCalled = false;
     await userTelemetry(mockCtx(uid), async () => {
@@ -205,6 +216,7 @@ describe('P3 durationMs/status в событиях', () => {
     expect(nextCalled).toBe(true);
     const ev = await UserEvent.findOne({ where: { userId: uid }, order: [['id', 'DESC']] });
     expect(ev).toBeTruthy();
+    expect(ev.type).toBe('command');
     expect(ev.status).toBe('ok');
     expect(typeof ev.durationMs).toBe('number');
     expect(ev.durationMs).toBeGreaterThanOrEqual(0);
@@ -213,13 +225,14 @@ describe('P3 durationMs/status в событиях', () => {
   test('error-путь: status error, ошибка проброшена', async () => {
     const uid = 3778;
     await expect(
-      userTelemetry(mockCtx(uid), async () => {
+      userTelemetry(mockCtx(uid, 'привет'), async () => {
         throw new Error('boom');
       })
     ).rejects.toThrow('boom');
     const ev = await UserEvent.findOne({ where: { userId: uid }, order: [['id', 'DESC']] });
     expect(ev).toBeTruthy();
     expect(ev.status).toBe('error');
+    expect(ev.type).toBe('message');
     expect(typeof ev.durationMs).toBe('number');
   });
 

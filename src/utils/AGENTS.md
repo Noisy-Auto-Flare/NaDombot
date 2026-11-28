@@ -22,7 +22,7 @@ All Moscow-time, subject-matching, and schedule math lives here. Services/scenes
 | Bell validation   | `lessonTimeValidator.js` | `validateTimeRange`, `HHMM_REGEX`, `ValidationError`                                                                                                |
 | Keyboards         | `keyboards.js`           | `cancelKeyboard`, `backKeyboard`, `backToMenuKeyboard`, `adminBackKeyboard`, `homeworkCancelKeyboard`, `adminMainKeyboard`, `lessonsManageKeyboard` |
 | Settings          | `settings.js`            | `getHomeworkVisibility` — `personal` vs `shared` via `Setting` KV                                                                                   |
-| Retention         | `cleanup.js`             | boot: `cleanupOldUserEvents` (60 дней) + daily job; `cleanupOldHomeworks` — только вручную                                                          |
+| Retention         | `cleanup.js`             | boot: `cleanupOldUserEvents` (14 дней) + daily job; `cleanupOldHomeworks` — только вручную                                                          |
 | Seed bells        | `seedLessonTimes.js`     | `seedLessonTimes()` creates only missing lesson numbers; never overwrites existing                                                                  |
 
 ## CONVENTIONS
@@ -41,6 +41,7 @@ All Moscow-time, subject-matching, and schedule math lives here. Services/scenes
 
 ## NOTES
 
+- `user_events` пишутся только для команд и ошибок; routine callbacks/messages не создают строк. Ретеншн — 14 дней (boot + раз в сутки), `users` не чистится.
 - `lessonResolver` accepts `now` as `Date|string|{hours,minutes,dayOfWeek}|{hhmm}` for testability; normalizes via `parseHHMM`.
 - `schedule-aware` logic: `before`/`after` use `firstScheduled`/`lastScheduled` (today's scheduled bells), not raw `bells[0]/bells[last]`.
 - Bell defaults from photo: 1 08:30-09:15, 2 09:25-10:10, 3 10:25-11:10, 4 11:20-12:05, 5 12:25-13:10, 6 13:30-14:15, 7 14:25-15:10, 8 15:25-16:10, 9 16:25-17:10, 10 17:25-18:10.
