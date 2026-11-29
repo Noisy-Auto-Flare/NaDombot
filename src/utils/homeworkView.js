@@ -5,7 +5,7 @@
  * - экранируется всё, что приходит из БД/пользователя (предмет, тег, текст ДЗ);
  * - собственные теги не экранируются;
  * - `пусто` — подтверждённое отсутствие ДЗ, не ошибка и не «нет профиля»;
- * - тело ДЗ — `<pre>` (кнопка копирования Telegram), без вложенных тегов;
+ * - тело ДЗ — inline `<code>` (тап копирует текст), без вложенных тегов;
  * - day/week показывают каждый урок; all — только уроки с ДЗ;
  * - чанк ≤ 4000 символов, разрез по датам → урокам → абзацам → словам.
  */
@@ -18,18 +18,18 @@ const { getCalendarDayOfWeek } = require('./moscowTime');
 
 const EMPTY_STATE = '📭 <i>пусто</i>';
 const EMPTY_SLOT = '<i>пусто</i>';
-const ADD_LINK_TEXT = '? — добавить';
+const ADD_LINK_TEXT = '+';
 const SHORT_DAY_NAMES = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const CONTINUATION_SUFFIX = ' · <i>продолжение</i>';
 const CONTINUATION_RESERVE = 420;
 
 /**
- * HTML-ссылка «? — добавить» на deep link для конкретного урока/даты.
+ * HTML-ссылка «+» на deep link для конкретного урока/даты.
  * Без валидного username/урока/даты ссылка не рендерится.
  * @param {string|null} botUsername
  * @param {number} scheduleId
  * @param {string} isoDate - YYYY-MM-DD
- * @returns {string} пустая строка или `<a href="https://t.me/...">? — добавить</a>`
+ * @returns {string} пустая строка или `<a href="https://t.me/...">+</a>`
  */
 function buildLessonLinkHtml(botUsername, scheduleId, isoDate) {
   const url = buildHomeworkAddUrl(botUsername, scheduleId, isoDate);
@@ -127,8 +127,8 @@ function buildLessonHeading(schedule, tagCtx, linkHtml = '') {
 
 /**
  * Фрагменты одного урока: если текст не влезает в бюджет — режем plain text
- * и каждый кусок оборачиваем в свой <pre> (контент не теряем).
- * <pre> даёт Telegram кнопку копирования; вложенные теги внутрь не попадают.
+ * и каждый кусок оборачиваем в свой <code> (контент не теряем).
+ * Inline <code> в Telegram копируется тапом; вложенные теги внутрь не попадают.
  * @param {object} schedule
  * @param {Array<string>|undefined} texts
  * @param {object|null} tagCtx
@@ -141,13 +141,17 @@ function buildLessonFragments(schedule, texts, tagCtx, limit = MESSAGE_CHUNK_LIM
   const linkHtml = typeof opts.linkForSchedule === 'function' ? String(opts.linkForSchedule(schedule) || '') : '';
   const safeLimit = Math.max(200, limit - CONTINUATION_RESERVE);
   const heading = buildLessonHeading(schedule, tagCtx, linkHtml);
-  if (!texts || texts.length === 0) return [`${heading}\n${EMPTY_SLOT}`];
+  if (!texts || texts.length === 0) {
+    const emptyHeading = buildLessonHeading(schedule, tagCtx);
+    const emptyLine = linkHtml ? `<i>пусто ${linkHtml}</i>` : EMPTY_SLOT;
+    return [`${emptyHeading}\n${emptyLine}`];
+  }
   const body = texts.map((t) => escapeHtml(t)).join('\n\n');
-  const full = `${heading}\n<pre>${body}</pre>`;
+  const full = `${heading}\n<code>${body}</code>`;
   if (full.length <= safeLimit) return [full];
-  const overhead = heading.length + '\n<pre>'.length + '</pre>'.length;
+  const overhead = heading.length + '\n<code>'.length + '</code>'.length;
   const maxBody = Math.max(40, safeLimit - overhead);
-  return splitEscapedText(body, maxBody).map((part) => `${heading}\n<pre>${part}</pre>`);
+  return splitEscapedText(body, maxBody).map((part) => `${heading}\n<code>${part}</code>`);
 }
 
 /**
@@ -241,7 +245,7 @@ function buildNonEmptySections(days, tagCtx, today, limit = MESSAGE_CHUNK_LIMIT)
 /**
  * Секции week-view: каждый день окна и каждый урок дня.
  * День без расписания — heading + `📭 пусто`; урок без ДЗ — `<i>пусто</i>`.
- * Ссылки «? — добавить» привязаны к дате своей секции.
+ * Ссылки «+» привязаны к дате своей секции; для пустого урока — `пусто +`.
  * @param {Array<{date: Date, schedules: Array, homeworks: Array}>} days
  * @param {object|null} tagCtx
  * @param {Date|null} today
@@ -366,13 +370,14 @@ function packSections({ header, continuationHeader, sections, limit = MESSAGE_CH
 }
 
 /**
- * Аварийное деление HTML-блока: режем только содержимое <pre> или <blockquote>.
+ * Аварийное деление HTML-блока: режем только содержимое <code>, <pre> или <blockquote>.
  * @param {string} unit
  * @param {number} available
  * @returns {Array<string>}
  */
 function splitOversizedHtmlUnit(unit, available) {
   const blocks = [
+    ['<code>', '</code>'],
     ['<pre>', '</pre>'],
     ['<blockquote>', '</blockquote>']
   ];

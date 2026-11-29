@@ -173,7 +173,13 @@ describe('Deep links в day/week видах', () => {
     for (const schedule of dayData.schedules) {
       expect(text).toContain(`https://t.me/diary_bot?start=hwadd_${schedule.id}_${iso}`);
     }
-    expect(text.match(/\? — добавить/g)).toHaveLength(dayData.schedules.length);
+    expect(text.match(/>\+<\/a>/g)).toHaveLength(dayData.schedules.length);
+    const anchors = text.match(/<a [^>]*>[^<]*<\/a>/g) || [];
+    expect(anchors).toHaveLength(dayData.schedules.length);
+    for (const anchor of anchors) expect(anchor.endsWith('>+</a>')).toBe(true);
+    expect(text).not.toContain('? — добавить');
+    expect(text).not.toContain('<pre>');
+    expect(text).not.toContain('<blockquote>');
     for (const r of calls.replies) assertBalancedHtml(r.text);
   });
 
@@ -199,7 +205,10 @@ describe('Deep links в day/week видах', () => {
         expectedLinks += 1;
       }
     }
-    expect(text.match(/\? — добавить/g)).toHaveLength(expectedLinks);
+    expect(text.match(/>\+<\/a>/g)).toHaveLength(expectedLinks);
+    expect(text).not.toContain('? — добавить');
+    expect(text).not.toContain('<pre>');
+    expect(text).not.toContain('<blockquote>');
     for (const r of calls.replies) {
       expect(r.text.length).toBeLessThanOrEqual(4000);
       assertBalancedHtml(r.text);
@@ -216,6 +225,11 @@ describe('Deep links в day/week видах', () => {
     const text = replyTexts(calls).join('\n');
     expect(text).not.toContain('<a ');
     expect(text).not.toContain('? — добавить');
+    expect(text).not.toContain('добавить');
+    expect(text).not.toContain('<pre>');
+    expect(text).not.toContain('<blockquote>');
+    expect(text).toContain('<code>');
+    expect(text).not.toContain('<i>пусто</i>');
   });
 
   test('без botInfo ссылок нет (тесты/старый контекст)', async () => {
@@ -224,6 +238,9 @@ describe('Deep links в day/week видах', () => {
     const text = replyTexts(calls).join('\n');
     expect(text).not.toContain('<a ');
     expect(text).not.toContain('? — добавить');
+    expect(text).not.toContain('добавить');
+    expect(text).not.toContain('<pre>');
+    expect(text).not.toContain('<blockquote>');
   });
 });
 

@@ -59,8 +59,8 @@ describe('P2 merge-рендер', () => {
     // дедуп: повтор встречается один раз
     expect(text.match(/стр\. 42 упр\. 5/g).length).toBe(1);
     expect(text).toContain('повторить §12');
-    // один <pre>, тексты разделены пустой строкой (копирование одним тапом)
-    expect(text).toContain('<pre>стр. 42 упр. 5\n\nповторить §12</pre>');
+    // один <code>, тексты разделены пустой строкой
+    expect(text).toContain('<code>стр. 42 упр. 5\n\nповторить §12</code>');
     // общий урок без фасетов — тега нет
     expect(text).not.toContain('[');
     expect(text).toContain('<b>6. Биология</b>');
@@ -85,8 +85,8 @@ describe('P2 merge-рендер', () => {
     const text = formatHomeworkMerged(data, TAG_CTX);
     expect(text).toContain('<b>2. Информатика</b> <i>[Тех]</i>');
     expect(text).toContain('<b>2. Обществознание</b> <i>[Соц.-эконом.]</i>');
-    expect(text).toContain('<pre>сделать прогу</pre>');
-    expect(text).toContain('<pre>читать §3</pre>');
+    expect(text).toContain('<code>сделать прогу</code>');
+    expect(text).toContain('<code>читать §3</code>');
     assertBalancedHtml(text);
   });
 

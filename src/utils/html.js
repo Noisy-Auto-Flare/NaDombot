@@ -3,11 +3,12 @@
  *
  * Правила проекта:
  * - экранируем ВСЕ пользовательские/БД-данные перед вставкой в HTML;
- * - собственные теги (<b>, <i>, <blockquote>, <pre>, t.me-<a>) не экранируем;
+ * - собственные теги (<b>, <i>, <blockquote>, <pre>, <code>, t.me-<a>) не экранируем;
  * - произвольные теги/атрибуты/URL запрещены.
  *
- * <pre> — блочный тег без атрибутов и без вложенных тегов: Telegram показывает
- * для него кнопку копирования. <a> разрешён только с одним href на t.me.
+ * <code> — inline-тег без атрибутов: тап по тексту копирует его.
+ * <pre> — блочный тег без атрибутов: Telegram показывает кнопку копирования.
+ * <a> разрешён только с одним href на t.me.
  */
 
 /**
@@ -16,7 +17,7 @@
 const MESSAGE_CHUNK_LIMIT = 4000;
 
 /** Разрешённые теги formatted-views. */
-const ALLOWED_HTML_TAGS = new Set(['b', 'i', 'blockquote', 'pre', 'a']);
+const ALLOWED_HTML_TAGS = new Set(['b', 'i', 'blockquote', 'pre', 'code', 'a']);
 /** Единственный разрешённый вид ссылки: t.me/<username>[?start=...]. */
 const SAFE_LINK_HREF_RE = /^\s+href="https:\/\/t\.me\/[A-Za-z0-9_]{5,32}(?:\?start=[A-Za-z0-9_.%~-]+)?"$/;
 
@@ -58,6 +59,7 @@ function truncateForDisplay(value, max = 160) {
  * Нужен тестам и диагностике: не пропускает незакрытые/вложенные неправильно теги.
  * Дополнительно:
  * - <a> разрешён только с одним href на https://t.me/...;
+ * - <code> — inline, без вложенных тегов;
  * - <pre> — только блочный (верхний уровень), без вложенных тегов;
  * - blockquote не вкладывается сам в себя.
  * @param {string} html
@@ -189,7 +191,7 @@ function splitEscapedText(text, maxLength) {
 }
 
 /** Разрешённые теги как отдельные токены (для splitHtmlSafe). */
-const HTML_TAG_RE = /<\/?(?:b|i|blockquote|pre|a)>|<a\s[^<>]*>/g;
+const HTML_TAG_RE = /<\/?(?:b|i|blockquote|pre|code|a)>|<a\s[^<>]*>/g;
 /** HTML-сущность в начале строки (&amp;, &#39;, …). */
 const ENTITY_AT_START_RE = /^&[a-zA-Z#0-9]+;/;
 
