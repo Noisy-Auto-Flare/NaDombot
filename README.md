@@ -23,7 +23,7 @@ npm test               # jest без сбора покрытия
 npm run test:coverage  # jest + порог 45/38/50/45 (statements/branches/functions/lines)
 ```
 
-Текущее свежее покрытие (all-source): statements 60.29, branches 50.93, functions 67.28, lines 60.88 — порог проходит.
+Текущее свежее покрытие (all-source): statements 64.68, branches 53.58, functions 71.14, lines 65.49 — порог проходит.
 
 Дополнительно: `npm run check-boot` — smoke-check схемы, legacy-repair и строгого контракта `syncDatabase() === true` на обоих прогонах. Без аргументов создаёт одноразовую SQLite в `os.tmpdir()` и удаляет её вместе с `-wal`/`-shm`/`p0-backup`; `SQLITE_PATH` намеренно игнорируется. `--db <путь>` — только для явной копии БД, никогда не указывайте на прод-том (`data/db.sqlite` / `/app/data/db.sqlite`); `--keep` оставляет временную БД для разбора. Также есть `npm run seed:10a` (идемпотентный сид расписания 10а).
 

@@ -123,7 +123,7 @@ const manageScheduleScene = new Scenes.WizardScene(
     if (action === 'schedule_edit') {
       const schedules = await scheduleService.findAll();
       if (schedules.length === 0) {
-        await ctx.reply('Расписание пусто. Нечего редактировать.', backKeyboard);
+        await ctx.reply('📭 В расписании пока нет уроков — нечего редактировать.', backKeyboard);
         return;
       }
       const grouped = groupByDay(schedules);
@@ -140,7 +140,7 @@ const manageScheduleScene = new Scenes.WizardScene(
     if (action === 'schedule_view') {
       const schedules = await scheduleService.findAll();
       if (schedules.length === 0) {
-        await ctx.reply('Расписание пусто.', backKeyboard);
+        await ctx.reply('📭 В расписании пока нет уроков.', backKeyboard);
         return;
       }
       const grouped = groupByDay(schedules);

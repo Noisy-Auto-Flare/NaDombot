@@ -92,7 +92,8 @@ module.exports = { getRecentLessonRows, buildQuickPickLabel };
 
 /**
  * Текст быстрой кнопки урока с тегом аудитории (F10):
- * `📚 Английский [Белова] (3 урок)`; общие уроки — без тега. Чистая функция.
+ * `📚 Английский · 3 ур. [Белова]`; общие уроки — без тега. Чистая функция.
+ * Номер урока стоит до тега, чтобы не скрываться при усечении подписи.
  * @param {object} row - строка расписания
  * @param {object|null} tagCtx - контекст тегов (getTagContext), null → без тега
  * @returns {string}
@@ -104,5 +105,5 @@ function buildQuickPickLabel(row, tagCtx) {
   } catch (_e) {
     tag = '';
   }
-  return `📚 ${row.subjectName}${tag ? ` ${tag}` : ''} (${row.lessonNumber} урок)`;
+  return `📚 ${row.subjectName} · ${row.lessonNumber} ур.${tag ? ` ${tag}` : ''}`;
 }

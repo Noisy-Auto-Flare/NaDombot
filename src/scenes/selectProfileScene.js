@@ -9,6 +9,7 @@ const {
 } = require('../utils/userProfile');
 const { dismissKeyboard } = require('../utils/navigation');
 const { Class, Track, Subgroup } = require('../models');
+const { sanitizeButtonText } = require('../utils/keyboards');
 
 const CANCEL_MSG = '❌ Выбор отменен, вы сможете выбрать позже через /profile';
 const CLASS_INVALID_MSG = '❌ Класс не найден или недоступен. Выберите класс из списка.';
@@ -18,14 +19,23 @@ const SUBGROUP_INVALID_MSG = '❌ Подгруппа не найдена или 
 const CANCEL_NAV_KEYBOARD = {
   reply_markup: {
     inline_keyboard: [
-      [{ text: '👤 Выбрать профиль', callback_data: 'profile' }],
-      [{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]
+      [{ text: '👤 Выбрать профиль', callback_data: 'select_profile' }],
+      [{ text: '🔙 В меню', callback_data: 'back_to_menu' }]
     ]
   }
 };
 
 const SCOPE_OWN = 'select_scope:own';
 const SCOPE_ALL = 'select_scope:all';
+
+/**
+ * Отмена онбординга: новый profile_cancel + старый schedule_cancel (совместимость).
+ * @param {string} data
+ * @returns {boolean}
+ */
+function isCancelData(data) {
+  return data === 'profile_cancel' || data === 'schedule_cancel';
+}
 
 /**
  * Явный пропуск/пустое значение callback: null, '-', '' или литерал 'null'.
@@ -100,29 +110,29 @@ async function isSelectableSubgroup(subgroupId, classId) {
 function buildClassKeyboard(classes) {
   const kb = [];
   for (const c of classes) {
-    kb.push([{ text: String(c.id), callback_data: `select_class:${c.id}` }]);
+    kb.push([{ text: sanitizeButtonText(String(c.id)), callback_data: `select_class:${c.id}` }]);
   }
-  kb.push([{ text: '❌ Отменить', callback_data: 'schedule_cancel' }]);
+  kb.push([{ text: '❌ Отменить', callback_data: 'profile_cancel' }]);
   return kb;
 }
 
 function buildTrackKeyboard(tracks) {
   const kb = [];
   for (const t of tracks) {
-    kb.push([{ text: t.name, callback_data: `select_track:${t.id}` }]);
+    kb.push([{ text: sanitizeButtonText(t.name), callback_data: `select_track:${t.id}` }]);
   }
   kb.push([{ text: '👀 Видеть всё', callback_data: SCOPE_ALL }]);
-  kb.push([{ text: '❌ Отменить', callback_data: 'schedule_cancel' }]);
+  kb.push([{ text: '❌ Отменить', callback_data: 'profile_cancel' }]);
   return kb;
 }
 
 function buildSubgroupKeyboard(subgroups) {
   const kb = [];
   for (const s of subgroups) {
-    kb.push([{ text: s.teacher || s.name || s.id, callback_data: `select_subgroup:${s.id}` }]);
+    kb.push([{ text: sanitizeButtonText(s.teacher || s.name || s.id), callback_data: `select_subgroup:${s.id}` }]);
   }
   kb.push([{ text: '👀 Видеть всё', callback_data: SCOPE_ALL }]);
-  kb.push([{ text: '❌ Отменить', callback_data: 'schedule_cancel' }]);
+  kb.push([{ text: '❌ Отменить', callback_data: 'profile_cancel' }]);
   return kb;
 }
 
@@ -130,7 +140,7 @@ function buildScopeForkKeyboard() {
   return [
     [{ text: '📚 Только своё → дальше', callback_data: SCOPE_OWN }],
     [{ text: '👀 Видеть всё', callback_data: SCOPE_ALL }],
-    [{ text: '❌ Отменить', callback_data: 'schedule_cancel' }]
+    [{ text: '❌ Отменить', callback_data: 'profile_cancel' }]
   ];
 }
 
@@ -306,6 +316,11 @@ const selectProfileScene = new Scenes.WizardScene(
       await ctx.answerCbQuery().catch(() => {});
       return ctx.scene.leave();
     }
+    if (ctx.callbackQuery && isCancelData(ctx.callbackQuery.data)) {
+      await ctx.answerCbQuery().catch(() => {});
+      await ctx.reply(CANCEL_MSG, CANCEL_NAV_KEYBOARD);
+      return ctx.scene.leave();
+    }
     const edit = ctx.scene.state.edit || ctx.wizard.state.editMode || null;
     // partial edit handling
     if (edit === 'track' || edit === 'subgroup' || edit === 'class') {
@@ -478,7 +493,7 @@ const selectProfileScene = new Scenes.WizardScene(
   async (ctx) => {
     if (ctx.callbackQuery) {
       const data = ctx.callbackQuery.data;
-      if (data === 'schedule_cancel' || data === 'back_to_menu') {
+      if (isCancelData(data) || data === 'back_to_menu') {
         await ctx.answerCbQuery().catch(() => {});
         await ctx.reply(CANCEL_MSG, CANCEL_NAV_KEYBOARD);
         return ctx.scene.leave();
@@ -514,7 +529,7 @@ const selectProfileScene = new Scenes.WizardScene(
   async (ctx) => {
     if (ctx.callbackQuery) {
       const data = ctx.callbackQuery.data;
-      if (data === 'schedule_cancel' || data === 'back_to_menu') {
+      if (isCancelData(data) || data === 'back_to_menu') {
         await ctx.answerCbQuery().catch(() => {});
         await ctx.reply(CANCEL_MSG, CANCEL_NAV_KEYBOARD);
         return ctx.scene.leave();
@@ -535,7 +550,7 @@ const selectProfileScene = new Scenes.WizardScene(
   async (ctx) => {
     if (ctx.callbackQuery) {
       const data = ctx.callbackQuery.data;
-      if (data === 'schedule_cancel' || data === 'back_to_menu') {
+      if (isCancelData(data) || data === 'back_to_menu') {
         await ctx.answerCbQuery().catch(() => {});
         await ctx.reply(CANCEL_MSG, CANCEL_NAV_KEYBOARD);
         return ctx.scene.leave();
@@ -682,7 +697,7 @@ const selectProfileScene = new Scenes.WizardScene(
   async (ctx) => {
     if (ctx.callbackQuery) {
       const data = ctx.callbackQuery.data;
-      if (data === 'schedule_cancel' || data === 'back_to_menu') {
+      if (isCancelData(data) || data === 'back_to_menu') {
         await ctx.answerCbQuery().catch(() => {});
         await ctx.reply(CANCEL_MSG, CANCEL_NAV_KEYBOARD);
         return ctx.scene.leave();

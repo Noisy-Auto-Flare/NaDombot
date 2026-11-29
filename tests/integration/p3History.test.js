@@ -27,6 +27,7 @@ const {
   getHistoryWeek,
   formatHistoryCompact
 } = require('../../src/utils/history');
+const { assertBalancedHtml } = require('../../src/utils/html');
 const { cleanupOldUserEvents, USER_EVENTS_RETENTION_DAYS } = require('../../src/utils/cleanup');
 const { incrementHomeworkCount } = require('../../src/utils/homeworkWrite');
 const { userTelemetry } = require('../../src/middleware/userTelemetry');
@@ -103,7 +104,7 @@ describe('P3 история за диапазон со скоупом («бол�
     expect(days).toHaveLength(7);
     const text = formatHistoryCompact(days);
     expect(text).toContain('Биология: био §12 повторить');
-    expect(text).toContain('Информатика: прога тех: цикл');
+    expect(text).toContain('Информатика <i>[Тех]</i>: прога тех: цикл');
     expect(text).not.toContain('прога соц');
     // Дубль схлопнут — текст встречается один раз
     expect(text.match(/био §12 повторить/g).length).toBe(1);
@@ -121,10 +122,37 @@ describe('P3 история за диапазон со скоупом («бол�
     expect(text).toContain('прога соц: §3');
   });
 
-  test('пустой диапазон — вежливое «нет заданий»', async () => {
+  test('пустой диапазон — пустое состояние', async () => {
     const future = addDays(getMoscowToday(), -60);
     const days = await getHistoryForRange(TECH_ID, addDays(future, -6), addDays(future, -1));
-    expect(formatHistoryCompact(days)).toBe('За этот период домашних заданий нет.');
+    const text = formatHistoryCompact(days);
+    expect(text).toBe('📭 <i>пусто</i>');
+    expect(text).not.toContain('За этот период домашних заданий нет.');
+  });
+
+  test('история: заголовок с диапазоном, теги и экранирование', () => {
+    const date = new Date(2026, 10, 29, 12, 0, 0);
+    const days = [
+      {
+        date,
+        schedules: [{ id: 1, lessonNumber: 1, subjectName: 'Алгебра <b>', trackId: 'tech' }],
+        homeworks: [
+          {
+            scheduleId: 1,
+            content: '</blockquote><b>hack</b> & 5 > 2',
+            updatedAt: new Date('2026-11-29T10:00:00.000Z')
+          }
+        ]
+      }
+    ];
+    const text = formatHistoryCompact(days, { start: date, end: date });
+    expect(text).toContain('📜 <b>История</b>');
+    expect(text).toContain('29.11.2026');
+    expect(text).not.toContain('29.11.2026 – 29.11.2026');
+    expect(text).toContain('29.11 — Алгебра &lt;b&gt; <i>[Тех]</i>:');
+    expect(text).toContain('&lt;/blockquote&gt;&lt;b&gt;hack&lt;/b&gt; &amp; 5 &gt; 2');
+    expect(text).not.toContain('<b>hack</b>');
+    assertBalancedHtml(text);
   });
 
   test('getHistoryWeek: окно 7 дней, конец — сегодня', async () => {

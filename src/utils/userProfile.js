@@ -4,10 +4,14 @@ const { Class, Track, Subgroup, UserProfile, User } = require('../models');
 
 /**
  * Получить профиль пользователя.
+ * `options.strict` — не глотать ошибки БД: пробросить их вызывающему,
+ * чтобы вид не показывал ложное «нет профиля»/«пусто».
  * @param {number|string} userId - Telegram user id
+ * @param {{strict?: boolean}} [options]
  * @returns {Promise<import('../models/UserProfile')|null>}
  */
-async function getUserProfile(userId) {
+async function getUserProfile(userId, options = {}) {
+  const strict = !!(options && options.strict);
   if (userId == null) return null;
   try {
     let profile = await UserProfile.findByPk(userId);
@@ -15,13 +19,16 @@ async function getUserProfile(userId) {
       // fallback for string/BIGINT mismatch
       try {
         profile = await UserProfile.findByPk(String(userId));
-      } catch (_e) {
+      } catch (e) {
+        logger.error('getUserProfile fallback', e.message || e);
+        if (strict) throw e;
         profile = null;
       }
     }
     return profile || null;
   } catch (e) {
     logger.error('getUserProfile', e.message || e);
+    if (strict) throw e;
     return null;
   }
 }

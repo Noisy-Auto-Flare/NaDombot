@@ -1,6 +1,8 @@
 const { parseHistoryDateInput } = require('../../src/utils/historyDate');
 const { leaveToMenu } = require('../../src/utils/navigation');
 const { buildSubgroupKeyboard } = require('../../src/scenes/selectProfileScene');
+const selectProfileScene = require('../../src/scenes/selectProfileScene');
+const { createMockCtx, replyTexts } = require('../e2e/mockCtx');
 
 describe('UI fixes F1/F4/F5', () => {
   describe('F5 parseHistoryDateInput', () => {
@@ -95,6 +97,16 @@ describe('UI fixes F1/F4/F5', () => {
       expect(flat).not.toContain('select_subgroup:null');
       expect(flat).toContain('select_subgroup:belova');
       expect(flat).toContain('select_subgroup:firfarova');
+      expect(flat).toContain('profile_cancel');
+    });
+  });
+
+  describe('selectProfile cancel', () => {
+    test.each(['profile_cancel', 'schedule_cancel'])('%s завершает онбординг', async (data) => {
+      const { ctx, calls } = createMockCtx({ userId: 1, firstName: 'T', callbackData: data });
+      await selectProfileScene.steps[1](ctx);
+      expect(calls.left).toBe(true);
+      expect(replyTexts(calls).join('\n')).toContain('Выбор отменен');
     });
   });
 });

@@ -87,8 +87,8 @@ describe('A7: мастер ВЫКЛ — все видят склейку, воп
     expect(data.schedules.map((s) => s.id)).toEqual(expect.arrayContaining([bio.id, informTech.id, informSoc.id]));
     const tagCtx = await getTagContext();
     const text = formatHomeworkMerged(data, tagCtx);
-    expect(text).toContain('2. Информатика [Тех]');
-    expect(text).toContain('2. Информатика [Соц.-эконом.]');
+    expect(text).toContain('<b>2. Информатика</b> <i>[Тех]</i>');
+    expect(text).toContain('<b>2. Информатика</b> <i>[Соц.-эконом.]</i>');
     expect(text).toContain('био общая');
   });
 

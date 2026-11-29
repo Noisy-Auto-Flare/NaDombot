@@ -2,6 +2,28 @@
  * Переиспользуемые клавиатуры
  */
 
+/**
+ * Безопасный текст inline-кнопки: plain text, без переводов строк, ≤ maxLength.
+ * Режем по code points (эмодзи/суррогатные пары не рвутся).
+ * HTML в кнопках Telegram не поддерживает — теги здесь не нужны и опасны.
+ * @param {unknown} value
+ * @param {number} [maxLength=28]
+ * @returns {string}
+ */
+function sanitizeButtonText(value, maxLength = 28) {
+  const normalized = String(value == null ? '' : value)
+    .replace(/\s+/g, ' ')
+    .trim();
+  const raw = Number(maxLength);
+  const limit = Math.max(1, Number.isFinite(raw) ? Math.floor(raw) : 28);
+  const chars = Array.from(normalized);
+  if (chars.length <= limit) return normalized;
+  return `${chars
+    .slice(0, limit - 1)
+    .join('')
+    .trimEnd()}…`;
+}
+
 const cancelKeyboard = {
   reply_markup: {
     inline_keyboard: [[{ text: '❌ Отменить', callback_data: 'schedule_cancel' }]]
@@ -16,7 +38,7 @@ const backKeyboard = {
 
 const backToMenuKeyboard = {
   reply_markup: {
-    inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+    inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
   }
 };
 
@@ -36,6 +58,50 @@ const homeworkCancelKeyboard = {
 };
 
 /**
+ * Главное меню пользователя. Порядок стабилен и не зависит от onboarding-состояния:
+ * завтра → все → неделя/история → добавить/выбрать дату → профиль/где урок → админ.
+ * @param {{hasProfile?: boolean, isAdmin?: boolean, multiprofileEnabled?: boolean}} [options]
+ * @returns {{inline_keyboard: Array<Array<{text: string, callback_data: string}>>}}
+ */
+function buildMainMenuKeyboard(options = {}) {
+  const opts = options || {};
+  const hasProfile = !!opts.hasProfile;
+  const isAdmin = !!opts.isAdmin;
+  const multiprofileEnabled = !!opts.multiprofileEnabled;
+  const rows = [
+    [{ text: sanitizeButtonText('📅 ДЗ на завтра'), callback_data: 'homework_tomorrow' }],
+    [{ text: sanitizeButtonText('📚 Все ДЗ'), callback_data: 'homework_all' }],
+    [
+      { text: sanitizeButtonText('📆 ДЗ на неделю'), callback_data: 'homework_week' },
+      { text: sanitizeButtonText('📜 История'), callback_data: 'history' }
+    ],
+    [
+      { text: sanitizeButtonText('➕ Добавить ДЗ'), callback_data: 'add_homework' },
+      { text: sanitizeButtonText('🗓 Выбрать дату'), callback_data: 'add_homework_on_date' }
+    ]
+  ];
+  if (multiprofileEnabled) {
+    if (hasProfile) {
+      rows.push([
+        { text: sanitizeButtonText('👤 Профиль'), callback_data: 'profile' },
+        { text: sanitizeButtonText('🏫 Где урок'), callback_data: 'current_lesson' }
+      ]);
+    } else {
+      rows.push([
+        { text: sanitizeButtonText('👋 Выбрать профиль'), callback_data: 'select_profile' },
+        { text: sanitizeButtonText('🏫 Где урок'), callback_data: 'current_lesson' }
+      ]);
+    }
+  } else {
+    rows.push([{ text: sanitizeButtonText('🏫 Где урок'), callback_data: 'current_lesson' }]);
+  }
+  if (isAdmin) {
+    rows.push([{ text: sanitizeButtonText('⚙️ Управление'), callback_data: 'admin_manage' }]);
+  }
+  return { inline_keyboard: rows };
+}
+
+/**
  * Главное админ-меню "Управление"
  * P1 item 4: кнопок каталога (Классы/Профили/Подгруппы) нет — каталог правится
  * в config/audience.json; код сервисов и хендлеры оставлены для сидов/стенда.
@@ -47,7 +113,7 @@ const adminMainKeyboard = {
       [{ text: '🧩 Режимы', callback_data: 'modes' }],
       [{ text: '📊 Пользователи', callback_data: 'users_list' }],
       [{ text: '📈 Статистика', callback_data: 'schedule_stats' }],
-      [{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]
+      [{ text: '🔙 В меню', callback_data: 'back_to_menu' }]
     ]
   }
 };
@@ -75,5 +141,7 @@ module.exports = {
   backToMenuKeyboard,
   adminBackKeyboard,
   adminMainKeyboard,
-  lessonsManageKeyboard
+  lessonsManageKeyboard,
+  buildMainMenuKeyboard,
+  sanitizeButtonText
 };

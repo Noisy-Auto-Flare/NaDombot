@@ -106,9 +106,9 @@ describe('F10: теги в quick-pick', () => {
     expect(buildAudienceTag({ ...EN_BELOVA, subgroupId: null }, TAG_CTX, TAG_CTX)).toBe('');
   });
 
-  test('подпись кнопки: 📚 Английский [Белова] (3 урок), общая — без тега', () => {
-    expect(buildQuickPickLabel(EN_BELOVA, TAG_CTX)).toBe('📚 Английский [Белова] (3 урок)');
-    expect(buildQuickPickLabel({ ...EN_BELOVA, subgroupId: null, room: null }, TAG_CTX)).toBe('📚 Английский (3 урок)');
+  test('подпись кнопки: 📚 Английский · 3 ур. [Белова], общая — без тега', () => {
+    expect(buildQuickPickLabel(EN_BELOVA, TAG_CTX)).toBe('📚 Английский · 3 ур. [Белова]');
+    expect(buildQuickPickLabel({ ...EN_BELOVA, subgroupId: null, room: null }, TAG_CTX)).toBe('📚 Английский · 3 ур.');
   });
 });
 

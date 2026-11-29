@@ -22,6 +22,8 @@ const {
   handleAddHomeworkOnDate,
   handleHomeworkTomorrow,
   handleHomeworkWeek,
+  handleHomeworkAll,
+  handleHomeworkAllPage,
   handleManageSchedule,
   handleAdminManage,
   handleBackToMenu,
@@ -60,6 +62,9 @@ bot.command('profile', handleProfile);
 bot.action('add_homework', handleAddHomework);
 bot.action('add_homework_on_date', handleAddHomeworkOnDate);
 bot.action('homework_tomorrow', handleHomeworkTomorrow);
+bot.action('homework_all', handleHomeworkAll);
+// Пагинация «Все ДЗ»: следующая страница (register before stale-callback fallback).
+bot.action(/homework_all:(\d+)/, handleHomeworkAllPage);
 bot.action('homework_week', handleHomeworkWeek);
 bot.action('history', handleHistory);
 bot.action(/history_week:(\d+)/, handleHistoryWeek);
