@@ -5,26 +5,37 @@
  * - экранируется всё, что приходит из БД/пользователя (предмет, тег, текст ДЗ);
  * - собственные теги не экранируются;
  * - `пусто` — подтверждённое отсутствие ДЗ, не ошибка и не «нет профиля»;
+ * - тело ДЗ — `<pre>` (кнопка копирования Telegram), без вложенных тегов;
+ * - day/week показывают каждый урок; all — только уроки с ДЗ;
  * - чанк ≤ 4000 символов, разрез по датам → урокам → абзацам → словам.
  */
 const logger = require('./logger');
-const {
-  escapeHtml,
-  truncateForDisplay,
-  splitEscapedText,
-  splitHtmlSafe,
-  splitHtmlLines,
-  MESSAGE_CHUNK_LIMIT
-} = require('./html');
+const { escapeHtml, truncateForDisplay, splitEscapedText, splitHtmlSafe, MESSAGE_CHUNK_LIMIT } = require('./html');
 const { buildAudienceTag } = require('./audience');
+const { buildHomeworkAddUrl } = require('./deepLinks');
 const { formatDate, getDayName, toISODate } = require('./dateUtils');
 const { getCalendarDayOfWeek } = require('./moscowTime');
 
 const EMPTY_STATE = '📭 <i>пусто</i>';
 const EMPTY_SLOT = '<i>пусто</i>';
+const ADD_LINK_TEXT = '? — добавить';
 const SHORT_DAY_NAMES = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 const CONTINUATION_SUFFIX = ' · <i>продолжение</i>';
 const CONTINUATION_RESERVE = 420;
+
+/**
+ * HTML-ссылка «? — добавить» на deep link для конкретного урока/даты.
+ * Без валидного username/урока/даты ссылка не рендерится.
+ * @param {string|null} botUsername
+ * @param {number} scheduleId
+ * @param {string} isoDate - YYYY-MM-DD
+ * @returns {string} пустая строка или `<a href="https://t.me/...">? — добавить</a>`
+ */
+function buildLessonLinkHtml(botUsername, scheduleId, isoDate) {
+  const url = buildHomeworkAddUrl(botUsername, scheduleId, isoDate);
+  if (!url) return '';
+  return `<a href="${escapeHtml(url)}">${ADD_LINK_TEXT}</a>`;
+}
 
 /**
  * DD.MM без года.
@@ -97,58 +108,64 @@ function hasVisibleHomework(dayData) {
 }
 
 /**
- * Заголовок урока: `<b>2. Информатика</b> <i>[Тех]</i>`.
+ * Заголовок урока: `<b>2. Информатика</b> <i>[Тех]</i>` (+ deep-link).
  * Предмет и тег аудитории обрезаются для показа (тело ДЗ не трогаем).
  * @param {object} schedule
  * @param {object|null} tagCtx
+ * @param {string} [linkHtml] - готовая HTML-ссылка или пустая строка
  * @returns {string}
  */
-function buildLessonHeading(schedule, tagCtx) {
+function buildLessonHeading(schedule, tagCtx, linkHtml = '') {
   const rawSubject = schedule && schedule.subjectName ? schedule.subjectName : 'Урок';
   const subject = escapeHtml(truncateForDisplay(rawSubject));
   const number = escapeHtml(schedule && schedule.lessonNumber != null ? schedule.lessonNumber : '');
   const tag = buildAudienceTag(schedule || {}, tagCtx || {}, tagCtx || {});
   const tagPart = tag ? ` <i>${escapeHtml(truncateForDisplay(tag))}</i>` : '';
-  return `<b>${number}. ${subject}</b>${tagPart}`;
+  const linkPart = linkHtml ? ` ${linkHtml}` : '';
+  return `<b>${number}. ${subject}</b>${tagPart}${linkPart}`;
 }
 
 /**
  * Фрагменты одного урока: если текст не влезает в бюджет — режем plain text
- * и каждый кусок оборачиваем в свой blockquote (контент не теряем).
+ * и каждый кусок оборачиваем в свой <pre> (контент не теряем).
+ * <pre> даёт Telegram кнопку копирования; вложенные теги внутрь не попадают.
  * @param {object} schedule
  * @param {Array<string>|undefined} texts
  * @param {object|null} tagCtx
  * @param {number} limit
+ * @param {{linkForSchedule?: (schedule: object) => string}} [options]
  * @returns {Array<string>}
  */
-function buildLessonFragments(schedule, texts, tagCtx, limit = MESSAGE_CHUNK_LIMIT) {
+function buildLessonFragments(schedule, texts, tagCtx, limit = MESSAGE_CHUNK_LIMIT, options = {}) {
+  const opts = options || {};
+  const linkHtml = typeof opts.linkForSchedule === 'function' ? String(opts.linkForSchedule(schedule) || '') : '';
   const safeLimit = Math.max(200, limit - CONTINUATION_RESERVE);
-  const heading = buildLessonHeading(schedule, tagCtx);
+  const heading = buildLessonHeading(schedule, tagCtx, linkHtml);
   if (!texts || texts.length === 0) return [`${heading}\n${EMPTY_SLOT}`];
   const body = texts.map((t) => escapeHtml(t)).join('\n\n');
-  const full = `${heading}\n<blockquote>${body}</blockquote>`;
+  const full = `${heading}\n<pre>${body}</pre>`;
   if (full.length <= safeLimit) return [full];
-  const overhead = heading.length + '\n<blockquote>'.length + '</blockquote>'.length;
+  const overhead = heading.length + '\n<pre>'.length + '</pre>'.length;
   const maxBody = Math.max(40, safeLimit - overhead);
-  return splitEscapedText(body, maxBody).map((part) => `${heading}\n<blockquote>${part}</blockquote>`);
+  return splitEscapedText(body, maxBody).map((part) => `${heading}\n<pre>${part}</pre>`);
 }
 
 /**
- * Все блоки дня. `includeEmptySlots=false` — только уроки с ДЗ (week/all).
+ * Все блоки дня. `includeEmptySlots=false` — только уроки с ДЗ (all-view).
  * @param {{schedules: Array, homeworks: Array}} dayData
  * @param {object|null} tagCtx
  * @param {number} [limit]
- * @param {{includeEmptySlots?: boolean}} [options]
+ * @param {{includeEmptySlots?: boolean, linkForSchedule?: (schedule: object) => string}} [options]
  * @returns {Array<string>}
  */
 function buildDayLessonBlocks(dayData, tagCtx, limit = MESSAGE_CHUNK_LIMIT, options = {}) {
-  const { includeEmptySlots = true } = options || {};
+  const { includeEmptySlots = true, linkForSchedule = null } = options || {};
   const merged = mergeHomeworkBySchedule(dayData.homeworks);
   const blocks = [];
   for (const schedule of orderSchedules(dayData.schedules)) {
     const texts = merged.get(schedule.id);
     if (!includeEmptySlots && (!texts || texts.length === 0)) continue;
-    blocks.push(...buildLessonFragments(schedule, texts, tagCtx, limit));
+    blocks.push(...buildLessonFragments(schedule, texts, tagCtx, limit, { linkForSchedule }));
   }
   return blocks;
 }
@@ -167,16 +184,21 @@ function buildDayHeader(date, nearestWorkday = false) {
 }
 
 /**
- * Полный day-view (HTML): заголовок + уроки или `📭 пусто`.
- * @param {{date: Date, schedules: Array, homeworks: Array, tagCtx?: object|null, nearestWorkday?: boolean}} options
+ * Полный day-view (HTML): заголовок + все уроки дня или `📭 пусто`.
+ * Если расписание есть, показываем каждый урок (без ДЗ — `<i>пусто</i>`),
+ * даже когда ДЗ нет ни у одного урока. Без расписания — `📭 пусто`.
+ * @param {{date: Date, schedules: Array, homeworks: Array, tagCtx?: object|null, nearestWorkday?: boolean, botUsername?: string|null}} options
  * @returns {string}
  */
-function renderDayView({ date, schedules, homeworks, tagCtx = null, nearestWorkday = false }) {
+function renderDayView({ date, schedules, homeworks, tagCtx = null, nearestWorkday = false, botUsername = null }) {
   const header = buildDayHeader(date, nearestWorkday);
-  const dayData = { schedules: schedules || [], homeworks: homeworks || [] };
-  if (!hasVisibleHomework(dayData)) return `${header}\n\n${EMPTY_STATE}`;
-  const blocks = buildDayLessonBlocks(dayData, tagCtx);
-  return `${header}\n\n${blocks.join('\n\n')}`;
+  const list = schedules || [];
+  if (list.length === 0) return `${header}\n${EMPTY_STATE}`;
+  const isoDate = toISODate(date);
+  const blocks = buildDayLessonBlocks({ schedules: list, homeworks: homeworks || [] }, tagCtx, MESSAGE_CHUNK_LIMIT, {
+    linkForSchedule: (schedule) => buildLessonLinkHtml(botUsername, schedule.id, isoDate)
+  });
+  return `${header}\n${blocks.join('\n')}`;
 }
 
 /**
@@ -196,7 +218,7 @@ function buildDateSectionHeading(date, today) {
 }
 
 /**
- * Секции только с непустыми днями (rolling window).
+ * Секции только с непустыми днями и уроками (all-view, rolling window).
  * @param {Array<{date: Date, schedules: Array, homeworks: Array}>} days
  * @param {object|null} tagCtx
  * @param {Date|null} today
@@ -211,6 +233,37 @@ function buildNonEmptySections(days, tagCtx, today, limit = MESSAGE_CHUNK_LIMIT)
     sections.push({
       heading: buildDateSectionHeading(dayData.date, today),
       blocks: buildDayLessonBlocks(dayData, tagCtx, limit, { includeEmptySlots: false })
+    });
+  }
+  return sections;
+}
+
+/**
+ * Секции week-view: каждый день окна и каждый урок дня.
+ * День без расписания — heading + `📭 пусто`; урок без ДЗ — `<i>пусто</i>`.
+ * Ссылки «? — добавить» привязаны к дате своей секции.
+ * @param {Array<{date: Date, schedules: Array, homeworks: Array}>} days
+ * @param {object|null} tagCtx
+ * @param {Date|null} today
+ * @param {number} [limit]
+ * @param {string|null} [botUsername]
+ * @returns {Array<{heading: string, blocks: Array<string>}>}
+ */
+function buildWeekSections(days, tagCtx, today, limit = MESSAGE_CHUNK_LIMIT, botUsername = null) {
+  const sections = [];
+  for (const dayData of days || []) {
+    if (!dayData || !dayData.date) continue;
+    const schedules = dayData.schedules || [];
+    const isoDate = toISODate(dayData.date);
+    const blocks =
+      schedules.length === 0
+        ? [EMPTY_STATE]
+        : buildDayLessonBlocks(dayData, tagCtx, limit, {
+            linkForSchedule: (schedule) => buildLessonLinkHtml(botUsername, schedule.id, isoDate)
+          });
+    sections.push({
+      heading: buildDateSectionHeading(dayData.date, today),
+      blocks
     });
   }
   return sections;
@@ -257,8 +310,8 @@ function packSections({ header, continuationHeader, sections, limit = MESSAGE_CH
    */
   const appendBlock = (sectionIndex, heading, block) => {
     const needHeading = !!heading && currentSection !== sectionIndex;
-    const unit = needHeading ? `${heading}\n\n${block}` : block;
-    const candidate = current ? `${current}\n\n${unit}` : unit;
+    const unit = needHeading ? `${heading}\n${block}` : block;
+    const candidate = current ? `${current}\n${unit}` : unit;
     if (candidate.length > max) return false;
     current = candidate;
     currentHasBlock = true;
@@ -275,9 +328,9 @@ function packSections({ header, continuationHeader, sections, limit = MESSAGE_CH
         flush();
         if (appendBlock(sectionIndex, heading, block)) continue;
       }
-      // Свежий чанк, а блок всё равно не влез — делим его по blockquote.
+      // Свежий чанк, а блок всё равно не влез — делим его по pre/blockquote.
       const needHeading = !!heading && currentSection !== sectionIndex;
-      const prefix = `${current ? `${current}\n\n` : ''}${needHeading ? `${heading}\n\n` : ''}`;
+      const prefix = `${current ? `${current}\n` : ''}${needHeading ? `${heading}\n` : ''}`;
       const available = Math.max(80, max - prefix.length);
       const pieces = splitOversizedHtmlUnit(block, available);
       for (let i = 0; i < pieces.length; i++) {
@@ -286,8 +339,8 @@ function packSections({ header, continuationHeader, sections, limit = MESSAGE_CH
         // Патология: кусок не влезает даже в пустой чанк. Кладём как есть —
         // финальный guard разрежет чанк через splitHtmlSafe.
         flush();
-        const headPart = heading && currentSection !== sectionIndex ? `${heading}\n\n` : '';
-        current = `${current ? `${current}\n\n` : ''}${headPart}${pieces[i]}`;
+        const headPart = heading && currentSection !== sectionIndex ? `${heading}\n` : '';
+        current = `${current ? `${current}\n` : ''}${headPart}${pieces[i]}`;
         currentHasBlock = true;
         if (heading) currentSection = sectionIndex;
       }
@@ -313,27 +366,32 @@ function packSections({ header, continuationHeader, sections, limit = MESSAGE_CH
 }
 
 /**
- * Аварийное деление HTML-блока: режем только содержимое blockquote.
+ * Аварийное деление HTML-блока: режем только содержимое <pre> или <blockquote>.
  * @param {string} unit
  * @param {number} available
  * @returns {Array<string>}
  */
 function splitOversizedHtmlUnit(unit, available) {
-  const open = '<blockquote>';
-  const close = '</blockquote>';
-  const start = unit.indexOf(open);
-  const end = unit.lastIndexOf(close);
-  if (start === -1 || end <= start) return [unit];
-  const prefix = unit.slice(0, start + open.length);
-  const body = unit.slice(start + open.length, end);
-  const suffix = unit.slice(end);
-  const maxBody = Math.max(40, available - prefix.length - suffix.length);
-  return splitEscapedText(body, maxBody).map((part) => `${prefix}${part}${suffix}`);
+  const blocks = [
+    ['<pre>', '</pre>'],
+    ['<blockquote>', '</blockquote>']
+  ];
+  for (const [open, close] of blocks) {
+    const start = unit.indexOf(open);
+    const end = unit.lastIndexOf(close);
+    if (start === -1 || end <= start + open.length) continue;
+    const prefix = unit.slice(0, start + open.length);
+    const body = unit.slice(start + open.length, end);
+    const suffix = unit.slice(end);
+    const maxBody = Math.max(40, available - prefix.length - suffix.length);
+    return splitEscapedText(body, maxBody).map((part) => `${prefix}${part}${suffix}`);
+  }
+  return [unit];
 }
 
 /**
  * Чанки day-view. `date` — дата вида (не «сейчас»).
- * @param {{date: Date, schedules: Array, homeworks: Array, tagCtx?: object|null, nearestWorkday?: boolean, limit?: number}} options
+ * @param {{date: Date, schedules: Array, homeworks: Array, tagCtx?: object|null, nearestWorkday?: boolean, botUsername?: string|null, limit?: number}} options
  * @returns {Array<string>}
  */
 function buildDayChunks({
@@ -342,13 +400,20 @@ function buildDayChunks({
   homeworks,
   tagCtx = null,
   nearestWorkday = false,
+  botUsername = null,
   limit = MESSAGE_CHUNK_LIMIT
 }) {
   const header = buildDayHeader(date, nearestWorkday);
-  const dayData = { schedules: schedules || [], homeworks: homeworks || [] };
-  if (!hasVisibleHomework(dayData)) return [`${header}\n\n${EMPTY_STATE}`];
+  const list = schedules || [];
+  const isoDate = toISODate(date);
+  const blocks =
+    list.length === 0
+      ? [EMPTY_STATE]
+      : buildDayLessonBlocks({ schedules: list, homeworks: homeworks || [] }, tagCtx, limit, {
+          linkForSchedule: (schedule) => buildLessonLinkHtml(botUsername, schedule.id, isoDate)
+        });
   const baseHeader = `📅 <b>${getDayName(getCalendarDayOfWeek(date))}, ${formatDate(date)}</b>`;
-  const sections = [{ heading: null, blocks: buildDayLessonBlocks(dayData, tagCtx, limit) }];
+  const sections = [{ heading: null, blocks }];
   return packSections({
     header,
     continuationHeader: `${baseHeader}${CONTINUATION_SUFFIX}`,
@@ -358,18 +423,18 @@ function buildDayChunks({
 }
 
 /**
- * Чанки week-view (rolling 7 дней). Пустые дни пропускаются.
- * @param {{days: Array, tagCtx?: object|null, today?: Date|null, limit?: number}} options
+ * Чанки week-view (rolling 7 дней): все дни и все уроки, пустые — `пусто`.
+ * @param {{days: Array, tagCtx?: object|null, today?: Date|null, botUsername?: string|null, limit?: number}} options
  * @returns {Array<string>}
  */
-function buildWeekChunks({ days, tagCtx = null, today = null, limit = MESSAGE_CHUNK_LIMIT }) {
+function buildWeekChunks({ days, tagCtx = null, today = null, botUsername = null, limit = MESSAGE_CHUNK_LIMIT }) {
   const list = days || [];
   const base = today || new Date();
   const start = list.length ? list[0].date : base;
   const end = list.length ? list[list.length - 1].date : addCalendarDays(base, 6);
   const header = `📆 <b>ДЗ на неделю</b>\n<i>${formatDate(start)} – ${formatDate(end)}</i>`;
-  const sections = buildNonEmptySections(list, tagCtx, today, limit);
-  if (sections.length === 0) return [`${header}\n\n${EMPTY_STATE}`];
+  const sections = buildWeekSections(list, tagCtx, today, limit, botUsername);
+  if (sections.length === 0) return [`${header}\n${EMPTY_STATE}`];
   return packSections({
     header,
     continuationHeader: `📆 <b>ДЗ на неделю</b>${CONTINUATION_SUFFIX}`,
@@ -380,6 +445,7 @@ function buildWeekChunks({ days, tagCtx = null, today = null, limit = MESSAGE_CH
 
 /**
  * Чанки all-view (14 календарных дней, сегодня включительно).
+ * Только уроки с ДЗ, без пустых слотов и без deep-link-ссылок.
  * @param {{days: Array, tagCtx?: object|null, today?: Date|null, limit?: number}} options
  * @returns {Array<string>}
  */
@@ -390,7 +456,7 @@ function buildAllChunks({ days, tagCtx = null, today = null, limit = MESSAGE_CHU
   const end = list.length ? list[list.length - 1].date : addCalendarDays(base, 13);
   const header = `📚 <b>Все ДЗ</b>\n<i>${formatDate(start)} – ${formatDate(end)}</i>`;
   const sections = buildNonEmptySections(list, tagCtx, today, limit);
-  if (sections.length === 0) return [`${header}\n\n${EMPTY_STATE}`];
+  if (sections.length === 0) return [`${header}\n${EMPTY_STATE}`];
   return packSections({
     header,
     continuationHeader: `📚 <b>Все ДЗ</b>${CONTINUATION_SUFFIX}`,
@@ -403,19 +469,22 @@ module.exports = {
   MESSAGE_CHUNK_LIMIT,
   EMPTY_STATE,
   EMPTY_SLOT,
+  ADD_LINK_TEXT,
   CONTINUATION_SUFFIX,
   mergeHomeworkBySchedule,
   orderSchedules,
   hasVisibleHomework,
+  buildLessonLinkHtml,
   buildLessonHeading,
   buildLessonFragments,
   buildDayLessonBlocks,
   buildDayHeader,
   buildDateSectionHeading,
+  buildNonEmptySections,
+  buildWeekSections,
   renderDayView,
   buildDayChunks,
   buildWeekChunks,
   buildAllChunks,
-  packSections,
-  splitHtmlLines
+  packSections
 };

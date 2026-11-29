@@ -3,8 +3,11 @@
  *
  * Правила проекта:
  * - экранируем ВСЕ пользовательские/БД-данные перед вставкой в HTML;
- * - собственные теги (<b>, <i>, <blockquote>) не экранируем;
- * - никаких ссылок/произвольных тегов — только три разрешённых.
+ * - собственные теги (<b>, <i>, <blockquote>, <pre>, t.me-<a>) не экранируем;
+ * - произвольные теги/атрибуты/URL запрещены.
+ *
+ * <pre> — блочный тег без атрибутов и без вложенных тегов: Telegram показывает
+ * для него кнопку копирования. <a> разрешён только с одним href на t.me.
  */
 
 /**
@@ -13,7 +16,9 @@
 const MESSAGE_CHUNK_LIMIT = 4000;
 
 /** Разрешённые теги formatted-views. */
-const ALLOWED_HTML_TAGS = new Set(['b', 'i', 'blockquote']);
+const ALLOWED_HTML_TAGS = new Set(['b', 'i', 'blockquote', 'pre', 'a']);
+/** Единственный разрешённый вид ссылки: t.me/<username>[?start=...]. */
+const SAFE_LINK_HREF_RE = /^\s+href="https:\/\/t\.me\/[A-Za-z0-9_]{5,32}(?:\?start=[A-Za-z0-9_.%~-]+)?"$/;
 
 /**
  * Экранировать текст для HTML: `&` первым, затем `<`, `>`.
@@ -51,6 +56,10 @@ function truncateForDisplay(value, max = 160) {
 /**
  * Проверить, что HTML-фрагмент сбалансирован и использует только разрешённые теги.
  * Нужен тестам и диагностике: не пропускает незакрытые/вложенные неправильно теги.
+ * Дополнительно:
+ * - <a> разрешён только с одним href на https://t.me/...;
+ * - <pre> — только блочный (верхний уровень), без вложенных тегов;
+ * - blockquote не вкладывается сам в себя.
  * @param {string} html
  * @returns {true}
  * @throws {Error} если тег неизвестен, не закрыт или закрыт не по порядку
@@ -78,8 +87,8 @@ function assertBalancedHtml(html) {
         throw new Error(`HTML: closing tag </${name}> is not allowed`);
       }
       const open = stack.pop();
-      if (open !== name) {
-        throw new Error(`HTML: closing tag </${name}> does not match <${open || 'none'}>`);
+      if (!open || open.name !== name) {
+        throw new Error(`HTML: closing tag </${name}> does not match <${open ? open.name : 'none'}>`);
       }
       continue;
     }
@@ -94,16 +103,33 @@ function assertBalancedHtml(html) {
     if (!ALLOWED_HTML_TAGS.has(name)) {
       throw new Error(`HTML: tag <${name}> is not allowed`);
     }
-    if (body.slice(name.length).trim()) {
+    const attrs = body.slice(rawName.length);
+    if (name === 'a') {
+      if (!SAFE_LINK_HREF_RE.test(attrs)) {
+        throw new Error('HTML: <a> allows only a single href attribute to https://t.me/');
+      }
+      if (stack.some((tag) => tag.name === 'a')) {
+        throw new Error('HTML: nested <a> is not allowed');
+      }
+    } else if (attrs.trim()) {
       throw new Error(`HTML: attributes are not allowed on <${name}>`);
     }
-    stack.push(name);
+    if (stack.some((tag) => tag.name === 'pre')) {
+      throw new Error('HTML: tags inside <pre> are not allowed');
+    }
+    if (name === 'pre' && stack.length > 0) {
+      throw new Error('HTML: <pre> must be top-level');
+    }
+    if (name === 'blockquote' && stack.some((tag) => tag.name === 'blockquote')) {
+      throw new Error('HTML: nested <blockquote> is not allowed');
+    }
+    stack.push({ name });
   }
   if (src.slice(lastIndex).includes('<')) {
     throw new Error('HTML: stray "<" after last tag');
   }
   if (stack.length) {
-    throw new Error(`HTML: unclosed tag <${stack[stack.length - 1]}>`);
+    throw new Error(`HTML: unclosed tag <${stack[stack.length - 1].name}>`);
   }
   return true;
 }
@@ -163,7 +189,7 @@ function splitEscapedText(text, maxLength) {
 }
 
 /** Разрешённые теги как отдельные токены (для splitHtmlSafe). */
-const HTML_TAG_RE = /<\/?(?:b|i|blockquote)>/g;
+const HTML_TAG_RE = /<\/?(?:b|i|blockquote|pre|a)>|<a\s[^<>]*>/g;
 /** HTML-сущность в начале строки (&amp;, &#39;, …). */
 const ENTITY_AT_START_RE = /^&[a-zA-Z#0-9]+;/;
 
@@ -205,8 +231,9 @@ function findTextCut(text, available) {
 /**
  * Разрезать HTML на части ≤ limit, не ломая разрешённые теги:
  * на разрезе открытые теги закрываются, в следующей части — открываются снова.
+ * Ссылка <a href="...">...</a> переносится целиком, если влезает в чанк.
  * Границы: абзац → строка → слово → жёсткий разрез; сущности не рвутся.
- * @param {string} html - уже экранированный HTML (b/i/blockquote)
+ * @param {string} html - уже экранированный HTML (b/i/blockquote/pre/a)
  * @param {number} [limit]
  * @returns {Array<string>}
  */
@@ -224,7 +251,8 @@ function splitHtmlSafe(html, limit = MESSAGE_CHUNK_LIMIT) {
     if (match.index > index) tokens.push({ kind: 'text', value: src.slice(index, match.index) });
     const raw = match[0];
     const closing = raw[1] === '/';
-    const name = raw.slice(closing ? 2 : 1, -1);
+    const body = raw.slice(closing ? 2 : 1, -1);
+    const name = body.split(/\s/, 1)[0].trim().toLowerCase();
     tokens.push({ kind: closing ? 'close' : 'open', name, value: raw });
     index = HTML_TAG_RE.lastIndex;
   }
@@ -238,9 +266,9 @@ function splitHtmlSafe(html, limit = MESSAGE_CHUNK_LIMIT) {
     stack
       .slice()
       .reverse()
-      .map((name) => `</${name}>`)
+      .map((tag) => tag.close)
       .join('');
-  const openers = () => stack.map((name) => `<${name}>`).join('');
+  const openers = () => stack.map((tag) => tag.open).join('');
   const pushPiece = () => {
     pieces.push(`${current}${closers()}`);
     current = openers();
@@ -278,20 +306,66 @@ function splitHtmlSafe(html, limit = MESSAGE_CHUNK_LIMIT) {
     }
   };
 
-  for (const token of tokens) {
+  /**
+   * Индекс закрывающего </a> для ссылки, открытой в startIndex (или -1).
+   * @param {number} startIndex
+   * @returns {number}
+   */
+  const findLinkClose = (startIndex) => {
+    let depth = 0;
+    for (let i = startIndex + 1; i < tokens.length; i++) {
+      const token = tokens[i];
+      if (token.kind === 'open' && token.name === 'a') depth += 1;
+      else if (token.kind === 'close' && token.name === 'a') {
+        if (depth === 0) return i;
+        depth -= 1;
+      }
+    }
+    return -1;
+  };
+
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
     if (token.kind === 'text') {
       pushText(token.value);
       continue;
     }
+    if (token.kind === 'open' && token.name === 'a') {
+      const closeIndex = findLinkClose(i);
+      if (closeIndex !== -1) {
+        const linkHtml = tokens
+          .slice(i, closeIndex + 1)
+          .map((part) => part.value)
+          .join('');
+        // Ссылку не рвём: переносим её целиком, если она влезает в пустой чанк.
+        if (linkHtml.length + openers().length + closers().length <= max) {
+          if (current.length + linkHtml.length + closers().length > max && current.length > openers().length) {
+            pushPiece();
+          }
+          if (current.length + linkHtml.length + closers().length <= max) {
+            current += linkHtml;
+            i = closeIndex;
+            continue;
+          }
+        }
+      }
+    }
     if (token.kind === 'open') {
-      const projected = current.length + token.value.length + closers().length + `</${token.name}>`.length;
+      const close = `</${token.name}>`;
+      const projected = current.length + token.value.length + closers().length + close.length;
       if (projected > max && current.length > openers().length) pushPiece();
       current += token.value;
-      stack.push(token.name);
+      stack.push({ name: token.name, open: token.value, close });
       continue;
     }
     current += token.value;
-    const pos = stack.lastIndexOf(token.name);
+    let pos = -1;
+    for (let k = stack.length - 1; k >= 0; k--) {
+      if (stack[k].name === token.name) {
+        pos = k;
+        break;
+      }
+    }
     if (pos !== -1) stack.splice(pos, 1);
   }
 
