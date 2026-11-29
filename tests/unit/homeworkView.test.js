@@ -108,7 +108,9 @@ describe('Пустые состояния', () => {
       tagCtx: TAG_CTX
     });
     expect(text).toBe(
-      '📅 <b>Понедельник, 30.11.2026</b>\n' + '<b>1. Алгебра</b>\n<i>пусто</i>\n' + '<b>2. Геометрия</b>\n<i>пусто</i>'
+      '📅 <b>Понедельник, 30.11.2026</b>\n' +
+        '<b>1. Алгебра</b> 🫥\n<i>пусто</i>\n' +
+        '<b>2. Геометрия</b> 🫥\n<i>пусто</i>'
     );
     expect(text).not.toContain(EMPTY_STATE);
     expect(text).not.toContain('Нет домашнего задания');
@@ -133,7 +135,7 @@ describe('Пустые состояния', () => {
       tagCtx: TAG_CTX
     });
     expect(text).toContain('<code>№ 245–248, стр. 112</code>');
-    expect(text).toContain('<b>2. Геометрия</b>\n<i>пусто</i>');
+    expect(text).toContain('<b>2. Геометрия</b> 🫥\n<i>пусто</i>');
     expect(text).not.toContain(EMPTY_STATE);
   });
 
@@ -162,7 +164,7 @@ describe('Day view', () => {
       tagCtx: TAG_CTX
     });
     expect(text).toContain('📅 <b>Понедельник, 30.11.2026</b>');
-    expect(text).toContain('<b>2. Информатика</b> <i>[Тех]</i>');
+    expect(text).toContain('<b>2. Информатика</b> <i>[Тех]</i> ✅');
     expect(text).toContain('<code>§ 12, вопросы 1–3</code>');
     expect(text).not.toContain('304');
     expect(text).not.toContain('📝');
@@ -252,7 +254,7 @@ describe('Week/All views', () => {
     expect(text).toContain('📅 <b>Вт, 01.12</b>');
     expect(text.indexOf('<b>1. Русский</b>')).toBeLessThan(text.indexOf('<b>3. Физика</b>'));
     // Пустой урок внутри дня — <i>пусто</i>, а не пропуск.
-    expect(text).toContain('<b>4. География</b>\n<i>пусто</i>');
+    expect(text).toContain('<b>4. География</b> 🫥\n<i>пусто</i>');
     // Компактно: без пустых строк между уроками/датами.
     expect(text).not.toContain('\n\n');
     expect(text).not.toMatch(/<\/code>\n\n/);
@@ -329,13 +331,13 @@ describe('Week/All views', () => {
     expect(text).not.toContain('добавить');
     expect(text).not.toContain('<pre>');
     expect(text).not.toContain('<blockquote>');
-    expect(text).toContain('<b>1. Алгебра</b>\n<code>a</code>');
-    expect(text).toContain('<b>1. Русский</b>\n<code>c</code>');
+    expect(text).toContain('<b>1. Алгебра</b> ✅\n<code>a</code>');
+    expect(text).toContain('<b>1. Русский</b> ✅\n<code>c</code>');
     assertBalancedHtml(text);
   });
 });
 
-describe('v3: компактный «+» и <code>', () => {
+describe('маркеры: «+», ✅/🫥 и <code>', () => {
   const date = new Date(2026, 10, 30, 12, 0, 0); // Пн 30.11.2026
   const today = new Date(2026, 10, 29, 12, 0, 0);
 
@@ -349,7 +351,7 @@ describe('v3: компактный «+» и <code>', () => {
     });
     expect(text).toBe(
       '📅 <b>Понедельник, 30.11.2026</b>\n' +
-        '<b>5. Химия</b>\n' +
+        '<b>5. Химия</b> 🫥\n' +
         '<i>пусто <a href="https://t.me/school_bot?start=hwadd_5_2026-11-30">+</a></i>'
     );
     expect(text).not.toContain('<b>5. Химия</b> <a');
@@ -366,7 +368,7 @@ describe('v3: компактный «+» и <code>', () => {
     });
     expect(text).toBe(
       '📅 <b>Понедельник, 30.11.2026</b>\n' +
-        '<b>6. Биология</b> <a href="https://t.me/school_bot?start=hwadd_6_2026-11-30">+</a>\n' +
+        '<b>6. Биология</b> ✅ <a href="https://t.me/school_bot?start=hwadd_6_2026-11-30">+</a>\n' +
         '<code>§ 12, вопросы 1–3</code>'
     );
     expect(text).not.toContain('<pre>');
@@ -390,7 +392,7 @@ describe('v3: компактный «+» и <code>', () => {
       '📚 <b>Все ДЗ</b>\n' +
         '<i>30.11.2026 – 30.11.2026</i>\n' +
         '📅 <b>Сегодня, 30.11</b>\n' +
-        '<b>6. Биология</b>\n' +
+        '<b>6. Биология</b> ✅\n' +
         '<code>§ 12</code>'
     ]);
     const text = chunks.join('\n');
@@ -460,11 +462,11 @@ describe('Deep links «+» и копируемое тело', () => {
       botUsername: 'school_bot'
     });
     expect(text).toContain(
-      '<b>2. Информатика</b> <i>[Тех]</i> ' +
+      '<b>2. Информатика</b> <i>[Тех]</i> ✅ ' +
         '<a href="https://t.me/school_bot?start=hwadd_7_2026-11-30">+</a>\n<code>§ 12</code>'
     );
     expect(text).toContain(
-      '<b>3. История</b>\n<i>пусто <a href="https://t.me/school_bot?start=hwadd_8_2026-11-30">+</a></i>'
+      '<b>3. История</b> 🫥\n<i>пусто <a href="https://t.me/school_bot?start=hwadd_8_2026-11-30">+</a></i>'
     );
     assertBalancedHtml(text);
   });
