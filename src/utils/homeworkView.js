@@ -5,6 +5,7 @@
  * - экранируется всё, что приходит из БД/пользователя (предмет, тег, текст ДЗ);
  * - собственные теги не экранируются;
  * - `пусто` — подтверждённое отсутствие ДЗ, не ошибка и не «нет профиля»;
+ * - урок с ДЗ помечается `✅`, пустой — `🫥` в конце названия/тега;
  * - тело ДЗ — inline `<code>` (тап копирует текст), без вложенных тегов;
  * - day/week показывают каждый урок; all — только уроки с ДЗ;
  * - чанк ≤ 4000 символов, разрез по датам → урокам → абзацам → словам.
@@ -108,21 +109,23 @@ function hasVisibleHomework(dayData) {
 }
 
 /**
- * Заголовок урока: `<b>2. Информатика</b> <i>[Тех]</i>` (+ deep-link).
+ * Заголовок урока: `<b>2. Информатика</b> <i>[Тех]</i> ✅` (+ deep-link).
  * Предмет и тег аудитории обрезаются для показа (тело ДЗ не трогаем).
  * @param {object} schedule
  * @param {object|null} tagCtx
  * @param {string} [linkHtml] - готовая HTML-ссылка или пустая строка
+ * @param {string} [marker] - `✅` для урока с ДЗ, `🫥` для пустого
  * @returns {string}
  */
-function buildLessonHeading(schedule, tagCtx, linkHtml = '') {
+function buildLessonHeading(schedule, tagCtx, linkHtml = '', marker = '') {
   const rawSubject = schedule && schedule.subjectName ? schedule.subjectName : 'Урок';
   const subject = escapeHtml(truncateForDisplay(rawSubject));
   const number = escapeHtml(schedule && schedule.lessonNumber != null ? schedule.lessonNumber : '');
   const tag = buildAudienceTag(schedule || {}, tagCtx || {}, tagCtx || {});
   const tagPart = tag ? ` <i>${escapeHtml(truncateForDisplay(tag))}</i>` : '';
+  const markerPart = marker ? ` ${marker}` : '';
   const linkPart = linkHtml ? ` ${linkHtml}` : '';
-  return `<b>${number}. ${subject}</b>${tagPart}${linkPart}`;
+  return `<b>${number}. ${subject}</b>${tagPart}${markerPart}${linkPart}`;
 }
 
 /**
@@ -140,9 +143,9 @@ function buildLessonFragments(schedule, texts, tagCtx, limit = MESSAGE_CHUNK_LIM
   const opts = options || {};
   const linkHtml = typeof opts.linkForSchedule === 'function' ? String(opts.linkForSchedule(schedule) || '') : '';
   const safeLimit = Math.max(200, limit - CONTINUATION_RESERVE);
-  const heading = buildLessonHeading(schedule, tagCtx, linkHtml);
+  const heading = buildLessonHeading(schedule, tagCtx, linkHtml, '✅');
   if (!texts || texts.length === 0) {
-    const emptyHeading = buildLessonHeading(schedule, tagCtx);
+    const emptyHeading = buildLessonHeading(schedule, tagCtx, '', '🫥');
     const emptyLine = linkHtml ? `<i>пусто ${linkHtml}</i>` : EMPTY_SLOT;
     return [`${emptyHeading}\n${emptyLine}`];
   }
