@@ -156,6 +156,77 @@ describe('📚 Все ДЗ: окно 14 дней', () => {
   });
 });
 
+describe('Deep links в day/week видах', () => {
+  test('«ДЗ на завтра»: ссылка hwadd_<id>_<ISO> на каждом уроке дня', async () => {
+    const { getHomeworkForDate } = require('../../src/utils/scheduleUtils');
+    const nextWork = getNextWorkDay(today);
+    const iso = toISODate(nextWork);
+    const dayData = await getHomeworkForDate(USER, nextWork);
+    const { ctx, calls } = createMockCtx({
+      userId: USER,
+      firstName: 'Ivan',
+      botInfo: { username: 'diary_bot' }
+    });
+    await handleHomeworkTomorrow(ctx);
+    const text = replyTexts(calls).join('\n');
+    expect(dayData.schedules.length).toBeGreaterThan(0);
+    for (const schedule of dayData.schedules) {
+      expect(text).toContain(`https://t.me/diary_bot?start=hwadd_${schedule.id}_${iso}`);
+    }
+    expect(text.match(/\? — добавить/g)).toHaveLength(dayData.schedules.length);
+    for (const r of calls.replies) assertBalancedHtml(r.text);
+  });
+
+  test('«ДЗ на неделю»: все дни, пустые дни/слоты и ссылки с датой секции', async () => {
+    const { getHomeworkForWeek } = require('../../src/utils/scheduleUtils');
+    const { ctx, calls } = createMockCtx({
+      userId: USER,
+      firstName: 'Ivan',
+      botInfo: { username: 'diary_bot' }
+    });
+    await handleHomeworkWeek(ctx);
+    const text = replyTexts(calls).join('\n');
+    expect(text).toContain('📆 <b>ДЗ на неделю</b>');
+    expect(text).toContain('📭 <i>пусто</i>');
+    expect(text).toContain('<i>пусто</i>');
+    expect(text.match(/📅 <b>/g)).toHaveLength(7);
+    const days = await getHomeworkForWeek(USER, today);
+    let expectedLinks = 0;
+    for (const day of days) {
+      const iso = toISODate(day.date);
+      for (const schedule of day.schedules) {
+        expect(text).toContain(`https://t.me/diary_bot?start=hwadd_${schedule.id}_${iso}`);
+        expectedLinks += 1;
+      }
+    }
+    expect(text.match(/\? — добавить/g)).toHaveLength(expectedLinks);
+    for (const r of calls.replies) {
+      expect(r.text.length).toBeLessThanOrEqual(4000);
+      assertBalancedHtml(r.text);
+    }
+  });
+
+  test('«Все ДЗ» с botInfo: ссылок нет, только уроки с ДЗ', async () => {
+    const { ctx, calls } = createMockCtx({
+      userId: USER,
+      firstName: 'Ivan',
+      botInfo: { username: 'diary_bot' }
+    });
+    await handleHomeworkAll(ctx);
+    const text = replyTexts(calls).join('\n');
+    expect(text).not.toContain('<a ');
+    expect(text).not.toContain('? — добавить');
+  });
+
+  test('без botInfo ссылок нет (тесты/старый контекст)', async () => {
+    const { ctx, calls } = createMockCtx({ userId: USER, firstName: 'Ivan' });
+    await handleHomeworkTomorrow(ctx);
+    const text = replyTexts(calls).join('\n');
+    expect(text).not.toContain('<a ');
+    expect(text).not.toContain('? — добавить');
+  });
+});
+
 describe('profile guard', () => {
   test('мультипрофиль ON без профиля: промпт, а не пусто', async () => {
     const { ctx, calls } = createMockCtx({ userId: NO_PROFILE, firstName: 'No' });

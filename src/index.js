@@ -45,6 +45,11 @@ const {
 
 const { handleTextFallback } = require('./handlers/textFallback');
 const { handleStaleCallback } = require('./handlers/staleCallback');
+const { resetSceneOnStart } = require('./middleware/resetSceneOnStart');
+
+// /start должен сбрасывать активный wizard ДО stage: иначе шаг сцены
+// (ввод ДЗ/предмета/класса) может проглотить `/start hwadd_...`.
+bot.use(resetSceneOnStart);
 
 // Регистрация сцен
 const stage = new Scenes.Stage([addHomeworkScene, addHomeworkOnDateScene, manageScheduleScene, selectProfileScene]);

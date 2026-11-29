@@ -19,8 +19,8 @@ Telegram bot-diary for homework (school 10a). Node.js 22 LTS + Telegraf 4 + Sequ
 ├── src/handlers/          # commands.js — all reply/callback handlers
 ├── src/scenes/            # 4 WizardScene: addHomework, addHomeworkOnDate, manageSchedule, selectProfile
 │   └── helpers/           # manageScheduleHelpers — 37 exports: handlers/domain helpers, parseBellInput, prompts
-├── src/utils/             # pure logic: 26 modules (moscowTime, homeworkView, html, etc.) + colocated tests
-├── src/middleware/        # 3 файла: isAdmin, lazyOnboarding, userTelemetry
+├── src/utils/             # pure logic: 27 modules (moscowTime, homeworkView, deepLinks, etc.) + colocated tests
+├── src/middleware/        # 4 файла: isAdmin, lazyOnboarding, userTelemetry, resetSceneOnStart
 ├── scripts/               # export-db, import-db, seed-10a-multiprofile (seed-10a-schedule — legacy), check-boot
 ├── tests/                 # unit + integration + e2e (jest, coverage gate in CI)
 ├── data/                  # db.sqlite (volume sqlite_data)
@@ -42,6 +42,7 @@ Telegram bot-diary for homework (school 10a). Node.js 22 LTS + Telegraf 4 + Sequ
 | Homework visibility toggle     | `src/utils/settings.js` + `src/models/Setting.js`                                        | `personal` vs `shared` via `Setting` key                                                                                                            |
 | Weekly/ завтра formatting      | `src/utils/scheduleUtils.js`, `src/utils/scheduleFormatter.js`, `src/utils/dateUtils.js` | `getHomeworkForDate/Week/UpcomingDays`, `formatWeeklySchedule`                                                                                      |
 | Homework HTML views            | `src/utils/homeworkView.js` + `src/utils/html.js`                                        | `buildDay/Week/AllChunks`, `escapeHtml`, `splitHtmlSafe`; 4000-char chunks, `пусто` empty state                                                     |
+| Deep links «? — добавить»      | `src/utils/deepLinks.js` + `src/scenes/addHomeworkOnDateScene.js`                        | `hwadd_<scheduleId>_<YYYY-MM-DD>`, validation, `startPresetHomework`; `/start` resets wizard first                                                  |
 | DB init + broken-schema fix    | `src/config/database.js`                                                                 | detects legacy uniques, repairs table, `sequelize.sync()` + manual column/index migrations                                                          |
 | Keyboards                      | `src/utils/keyboards.js`                                                                 | `buildMainMenuKeyboard`, `cancelKeyboard`, `backKeyboard`, `backToMenuKeyboard`, `adminBackKeyboard`, `homeworkCancelKeyboard`, `adminMainKeyboard` |
 | Retention cleanup              | `src/utils/cleanup.js`                                                                   | boot: `cleanupOldUserEvents` (14 дней) + daily job; `cleanupOldHomeworks` — только вручную                                                          |

@@ -6,6 +6,7 @@ const {
   getTagContext
 } = require('../utils/scheduleUtils');
 const { buildDayChunks, buildWeekChunks, buildAllChunks } = require('../utils/homeworkView');
+const { parseHomeworkAddPayload } = require('../utils/deepLinks');
 const { escapeHtml } = require('../utils/html');
 const { getNextWorkDay, toISODate } = require('../utils/dateUtils');
 const { toggleHomeworkVisibility, getHomeworkVisibilityLabel } = require('../utils/settings');
@@ -105,7 +106,36 @@ async function sendHtmlChunks(ctx, chunks, keyboard) {
   }
 }
 
+/**
+ * Payload команды /start: Telegraf кладёт его в ctx.payload (bot.command),
+ * ctx.startPayload — совместимость с bot.start().
+ * @param {object} ctx
+ * @returns {string}
+ */
+function getStartPayload(ctx) {
+  const raw = ctx && (ctx.payload || ctx.startPayload);
+  return typeof raw === 'string' ? raw.trim() : '';
+}
+
 async function handleStart(ctx) {
+  const payload = getStartPayload(ctx);
+  if (payload.startsWith('hwadd_')) {
+    const preset = parseHomeworkAddPayload(payload);
+    if (preset && ctx.scene && typeof ctx.scene.enter === 'function') {
+      try {
+        await ctx.scene.enter('addHomeworkOnDate', { preset });
+        return;
+      } catch (error) {
+        logger.error('handleStart deep link enter', logger.safeError(error));
+        await ctx.reply('❌ Не удалось открыть добавление ДЗ. Попробуйте позже.');
+      }
+    }
+    if (!preset) {
+      await ctx.reply('❌ Ссылка устарела. Откройте расписание заново.');
+    }
+    // Валидный payload без сцены (нестандартный контекст) — показываем меню.
+  }
+
   const admin = isAdmin(ctx);
   let access = { enabled: false, profile: null, needsProfile: false };
   try {
@@ -393,7 +423,8 @@ async function handleHomeworkTomorrow(ctx) {
       schedules: homeworkData.schedules,
       homeworks: homeworkData.homeworks,
       tagCtx,
-      nearestWorkday
+      nearestWorkday,
+      botUsername: ctx.botInfo && ctx.botInfo.username
     });
     await sendHtmlChunks(ctx, chunks, backToMenuKeyboard.reply_markup);
   } catch (error) {
@@ -412,7 +443,12 @@ async function handleHomeworkWeek(ctx) {
     const today = getMoscowToday();
     const weekHomework = await getHomeworkForWeek(ctx.from.id, today);
     const tagCtx = await getTagContext().catch(() => null);
-    const chunks = buildWeekChunks({ days: weekHomework, tagCtx, today });
+    const chunks = buildWeekChunks({
+      days: weekHomework,
+      tagCtx,
+      today,
+      botUsername: ctx.botInfo && ctx.botInfo.username
+    });
     await sendHtmlChunks(ctx, chunks, backToMenuKeyboard.reply_markup);
   } catch (error) {
     logger.error('Ошибка при получении домашнего задания на неделю:', error);

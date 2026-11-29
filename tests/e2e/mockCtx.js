@@ -16,6 +16,8 @@
  * @param {string|null} [options.messageText=null] - сразу положить message.text
  * @param {string} [options.chatType='private'] - тип чата (private/group/supergroup)
  * @param {number|string} [options.chatId] - id чата (по умолчанию userId)
+ * @param {string|null} [options.payload=null] - payload команды /start
+ * @param {object|null} [options.botInfo=null] - botInfo (username для deep links)
  * @param {object} [options.sceneState={}]
  * @param {object} [options.wizardState={}]
  * @returns {{ctx: object, calls: object}}
@@ -29,6 +31,8 @@ function createMockCtx(options = {}) {
     messageText = null,
     chatType = 'private',
     chatId = userId,
+    payload = null,
+    botInfo = null,
     sceneState = {},
     wizardState = {}
   } = options;
@@ -46,6 +50,8 @@ function createMockCtx(options = {}) {
   const ctx = {
     from: { id: userId, first_name: firstName, username },
     chat: { id: chatId, type: chatType },
+    botInfo: botInfo || undefined,
+    payload: payload != null ? payload : undefined,
     callbackQuery: callbackData != null ? { data: callbackData } : undefined,
     message: messageText != null ? { text: messageText } : undefined,
     reply: async (text, extra) => {

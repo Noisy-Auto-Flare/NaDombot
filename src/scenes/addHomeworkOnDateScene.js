@@ -5,7 +5,7 @@ const scheduleService = require('../services/scheduleService');
 const { getMoscowNow, getMoscowToday, getCalendarDayOfWeek, parseCalendarDate } = require('../utils/moscowTime');
 const { formatDate, getDayName, toISODate } = require('../utils/dateUtils');
 const { dismissKeyboard } = require('../utils/navigation');
-const { homeworkCancelKeyboard, sanitizeButtonText } = require('../utils/keyboards');
+const { homeworkCancelKeyboard, backToMenuKeyboard, sanitizeButtonText } = require('../utils/keyboards');
 const { getRecentLessonRows, buildQuickPickLabel } = require('../utils/recentLessons');
 const { getTagContext } = require('../utils/scheduleUtils');
 const { buildAudienceTag, isSubgroupOnlyChoice, isVisibleWithScope } = require('../utils/audience');
@@ -72,12 +72,130 @@ async function checkScheduleAccess(ctx, schedule) {
  * @param {Date} [now=new Date()] - «сейчас» для московской сегодняшней даты
  * @returns {boolean}
  */
-function isDateWithinPickerWindow(date, now = new Date()) {
+/**
+ * Дата в календарном окне: сегодня+startOffsetDays .. сегодня+endOffsetDays
+ * включительно. Сравниваем локальные полудни, чтобы host-TZ не сдвигал границу.
+ * @param {Date} date - локальный полдень календарной даты
+ * @param {number} startOffsetDays
+ * @param {number} endOffsetDays
+ * @param {Date} [now=new Date()] - «сейчас» для московской сегодняшней даты
+ * @returns {boolean}
+ */
+function isDateWithinWindow(date, startOffsetDays, endOffsetDays, now = new Date()) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return false;
   const today = getMoscowToday(now);
-  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 12, 0, 0, 0);
-  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 14, 12, 0, 0, 0);
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate() + startOffsetDays, 12, 0, 0, 0);
+  const end = new Date(today.getFullYear(), today.getMonth(), today.getDate() + endOffsetDays, 12, 0, 0, 0);
   return date.getTime() >= start.getTime() && date.getTime() <= end.getTime();
+}
+
+/**
+ * Дата в окне обычного пикера: завтра .. сегодня+14.
+ * @param {Date} date - локальный полдень календарной даты
+ * @param {Date} [now=new Date()] - «сейчас» для московской сегодняшней даты
+ * @returns {boolean}
+ */
+function isDateWithinPickerWindow(date, now = new Date()) {
+  return isDateWithinWindow(date, 1, 14, now);
+}
+
+/**
+ * Дата в окне deep-link пресета: сегодня .. сегодня+14 включительно
+ * (сегодня валиден: ссылки есть в week-view).
+ * @param {Date} date - локальный полдень календарной даты
+ * @param {Date} [now=new Date()] - «сейчас» для московской сегодняшней даты
+ * @returns {boolean}
+ */
+function isDateWithinPresetWindow(date, now = new Date()) {
+  return isDateWithinWindow(date, 0, 14, now);
+}
+
+/**
+ * Ошибка deep-link пресета: ссылка устарела/урок недоступен → выйти в меню.
+ * @param {object} ctx
+ * @returns {Promise<void>}
+ */
+async function rejectPresetLink(ctx) {
+  await ctx.reply('❌ Ссылка устарела или урок недоступен. Откройте расписание заново.', {
+    reply_markup: backToMenuKeyboard.reply_markup
+  });
+  return ctx.scene.leave();
+}
+
+/**
+ * Инфраструктурная ошибка пресета (БД/доступ): это не «ссылка устарела».
+ * @param {object} ctx
+ * @returns {Promise<void>}
+ */
+async function replyPresetUnavailable(ctx) {
+  await ctx.reply('❌ Не удалось открыть урок. Попробуйте позже.', {
+    reply_markup: backToMenuKeyboard.reply_markup
+  });
+  return ctx.scene.leave();
+}
+
+/**
+ * Запуск сцены с готовым пресетом из deep-link: без выбора предмета/даты.
+ * Валидирует id/дату/окно/будний день/доступ, затем идёт общим путём
+ * proceedWithScheduleDate (текст ДЗ или клавиатура существующих записей).
+ * @param {object} ctx
+ * @param {{scheduleId: number|string, isoDate: string}} preset
+ * @returns {Promise<void>}
+ */
+async function startPresetHomework(ctx, preset) {
+  let rejected = false;
+  const reject = async () => {
+    if (rejected) return;
+    rejected = true;
+    return rejectPresetLink(ctx);
+  };
+  try {
+    const scheduleId = Number(preset && preset.scheduleId);
+    const isoDate = preset && preset.isoDate;
+    if (!Number.isSafeInteger(scheduleId) || scheduleId <= 0 || typeof isoDate !== 'string') return reject();
+    let date;
+    try {
+      date = parseCalendarDate(isoDate);
+    } catch (_dateErr) {
+      return reject();
+    }
+    if (!isDateWithinPresetWindow(date)) return reject();
+    let schedule;
+    try {
+      schedule = await scheduleService.findById(scheduleId);
+    } catch (error) {
+      logger.error('addHomeworkOnDate preset lookup', logger.safeError(error));
+      return replyPresetUnavailable(ctx);
+    }
+    if (!schedule) return reject();
+    // Пресет обязан указывать на этот же будний день, иначе ДЗ не покажется.
+    if (getCalendarDayOfWeek(date) !== schedule.dayOfWeek) return reject();
+    let access;
+    try {
+      access = await checkScheduleAccess(ctx, schedule);
+    } catch (error) {
+      logger.error('addHomeworkOnDate preset access', logger.safeError(error));
+      return replyPresetUnavailable(ctx);
+    }
+    if (!access.ok) return reject();
+    await proceedWithScheduleDate(ctx, schedule, date);
+  } catch (error) {
+    logger.error('addHomeworkOnDate preset', logger.safeError(error));
+    return replyPresetUnavailable(ctx);
+  }
+}
+
+/**
+ * Если в wizard.state лежит пресет — обработать его ровно один раз.
+ * @param {object} ctx
+ * @returns {Promise<boolean>} true если пресет был обработан
+ */
+async function consumePreset(ctx) {
+  const preset = ctx.wizard && ctx.wizard.state && ctx.wizard.state.preset;
+  if (!preset) return false;
+  delete ctx.wizard.state.preset;
+  await startPresetHomework(ctx, preset);
+  return true;
 }
 
 /**
@@ -287,6 +405,19 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
       return ctx.scene.leave();
     }
 
+    // Deep-link пресет: без выбора предмета/даты. Копируем в wizard.state
+    // (шаг 1 тоже умеет обработать preset, если обновление пришло отдельно)
+    // и сразу запускаем, чтобы пользователь не ждал следующего сообщения.
+    const scenePreset = ctx.scene && ctx.scene.state && ctx.scene.state.preset;
+    if (scenePreset) {
+      const preset = { ...scenePreset };
+      if (ctx.scene.state) delete ctx.scene.state.preset;
+      ctx.wizard.state.preset = preset;
+      ctx.wizard.next();
+      await consumePreset(ctx);
+      return;
+    }
+
     let quickRows = [];
     try {
       const quickProfile = await resolveAudienceOpts(ctx);
@@ -321,6 +452,9 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
     return ctx.wizard.next();
   },
   async (ctx) => {
+    // Пресет из deep-link (если шаг 0 не успел/не смог обработать его сам).
+    if (await consumePreset(ctx)) return;
+
     // Обработка callback_query (выбор даты / варианта / отмена)
     if (ctx.callbackQuery) {
       const data = ctx.callbackQuery.data;
@@ -885,5 +1019,8 @@ module.exports.showDateVariantPicker = showDateVariantPicker;
 module.exports.humanDateLabel = humanDateLabel;
 module.exports.dismissKeyboard = dismissKeyboard;
 module.exports.isDateWithinPickerWindow = isDateWithinPickerWindow;
+module.exports.isDateWithinPresetWindow = isDateWithinPresetWindow;
+module.exports.startPresetHomework = startPresetHomework;
+module.exports.consumePreset = consumePreset;
 module.exports.checkScheduleAccess = checkScheduleAccess;
 module.exports.proceedWithScheduleDate = proceedWithScheduleDate;
