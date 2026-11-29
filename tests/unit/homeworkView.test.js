@@ -63,19 +63,29 @@ describe('html.escapeHtml', () => {
 });
 
 describe('html.assertBalancedHtml', () => {
-  test('разрешает b/i/blockquote, <pre> и безопасную t.me-ссылку', () => {
+  test('разрешает b/i/blockquote, <code>, <pre> и безопасную t.me-ссылку', () => {
     expect(assertBalancedHtml('<b>1. Алгебра</b> <i>[Тех]</i>\n<blockquote>текст</blockquote>')).toBe(true);
     expect(assertBalancedHtml('<pre>стр. 42</pre>')).toBe(true);
-    expect(assertBalancedHtml('<a href="https://t.me/school_bot?start=hwadd_12_2026-11-30">? — добавить</a>')).toBe(
+    expect(assertBalancedHtml('<code>§ 12, вопросы 1–3</code>')).toBe(true);
+    expect(assertBalancedHtml('<a href="https://t.me/school_bot?start=hwadd_12_2026-11-30">+</a>')).toBe(true);
+  });
+
+  test('принимает точные v3-композиции: <i><a> и <b> <a> + <code>', () => {
+    expect(assertBalancedHtml('<i>пусто <a href="https://t.me/school_bot?start=hwadd_5_2026-11-30">+</a></i>')).toBe(
       true
     );
+    expect(
+      assertBalancedHtml(
+        '<b>6. Биология</b> <a href="https://t.me/school_bot?start=hwadd_6_2026-11-30">+</a>\n<code>§ 12</code>'
+      )
+    ).toBe(true);
   });
 
   test('ловит неизвестные, незакрытые и неправильно закрытые теги', () => {
     expect(() => assertBalancedHtml('<a href="x">y</a>')).toThrow();
     expect(() => assertBalancedHtml('<a href="https://evil.example/bot">y</a>')).toThrow();
     expect(() => assertBalancedHtml('<a href="https://t.me/school_bot" class="x">y</a>')).toThrow();
-    expect(() => assertBalancedHtml('<code>y</code>')).toThrow();
+    expect(() => assertBalancedHtml('<code class="x">y</code>')).toThrow();
     expect(() => assertBalancedHtml('<pre><b>y</b></pre>')).toThrow();
     expect(() => assertBalancedHtml('<b>без закрытия')).toThrow();
     expect(() => assertBalancedHtml('<b><i></b></i>')).toThrow();
@@ -122,7 +132,7 @@ describe('Пустые состояния', () => {
       homeworks: [mkHw(1, '№ 245–248, стр. 112')],
       tagCtx: TAG_CTX
     });
-    expect(text).toContain('<pre>№ 245–248, стр. 112</pre>');
+    expect(text).toContain('<code>№ 245–248, стр. 112</code>');
     expect(text).toContain('<b>2. Геометрия</b>\n<i>пусто</i>');
     expect(text).not.toContain(EMPTY_STATE);
   });
@@ -144,7 +154,7 @@ describe('Пустые состояния', () => {
 describe('Day view', () => {
   const date = new Date(2026, 10, 30, 12, 0, 0);
 
-  test('заголовок, bold-урок, italic-тег, <pre>; без кабинета и 📝', () => {
+  test('заголовок, bold-урок, italic-тег, <code>; без кабинета и 📝', () => {
     const text = renderDayView({
       date,
       schedules: [mkSchedule({ id: 1, lessonNumber: 2, subjectName: 'Информатика', trackId: 'tech' })],
@@ -153,7 +163,7 @@ describe('Day view', () => {
     });
     expect(text).toContain('📅 <b>Понедельник, 30.11.2026</b>');
     expect(text).toContain('<b>2. Информатика</b> <i>[Тех]</i>');
-    expect(text).toContain('<pre>§ 12, вопросы 1–3</pre>');
+    expect(text).toContain('<code>§ 12, вопросы 1–3</code>');
     expect(text).not.toContain('304');
     expect(text).not.toContain('📝');
     assertBalancedHtml(text);
@@ -168,19 +178,19 @@ describe('Day view', () => {
     });
     expect(text).toContain('<b>1. Алгебра &lt;b&gt;</b>');
     expect(text).toContain('&lt;/blockquote&gt;&lt;b&gt;hack&lt;/b&gt; &amp; 5 &gt; 2');
-    expect(text).toContain('<pre>&lt;/blockquote&gt;&lt;b&gt;hack&lt;/b&gt; &amp; 5 &gt; 2</pre>');
+    expect(text).toContain('<code>&lt;/blockquote&gt;&lt;b&gt;hack&lt;/b&gt; &amp; 5 &gt; 2</code>');
     expect(text).not.toContain('<b>hack</b>');
     assertBalancedHtml(text);
   });
 
-  test('несколько текстов одного урока — один <pre> через пустую строку', () => {
+  test('несколько текстов одного урока — один <code> через пустую строку', () => {
     const text = renderDayView({
       date,
       schedules: [mkSchedule({ id: 1, lessonNumber: 1 })],
       homeworks: [mkHw(1, 'первое'), mkHw(1, 'второе', '2026-11-29T11:00:00.000Z')],
       tagCtx: TAG_CTX
     });
-    expect(text).toContain('<pre>первое\n\nвторое</pre>');
+    expect(text).toContain('<code>первое\n\nвторое</code>');
   });
 
   test('subtitle ближайшего учебного дня', () => {
@@ -245,7 +255,7 @@ describe('Week/All views', () => {
     expect(text).toContain('<b>4. География</b>\n<i>пусто</i>');
     // Компактно: без пустых строк между уроками/датами.
     expect(text).not.toContain('\n\n');
-    expect(text).not.toMatch(/<\/pre>\n\n/);
+    expect(text).not.toMatch(/<\/code>\n\n/);
     assertBalancedHtml(text);
   });
 
@@ -316,11 +326,125 @@ describe('Week/All views', () => {
     expect(text).not.toContain('<i>пусто</i>');
     expect(text).not.toContain('<a ');
     expect(text).not.toContain('? — добавить');
+    expect(text).not.toContain('добавить');
+    expect(text).not.toContain('<pre>');
+    expect(text).not.toContain('<blockquote>');
+    expect(text).toContain('<b>1. Алгебра</b>\n<code>a</code>');
+    expect(text).toContain('<b>1. Русский</b>\n<code>c</code>');
     assertBalancedHtml(text);
   });
 });
 
-describe('Deep links «? — добавить» и копируемое тело', () => {
+describe('v3: компактный «+» и <code>', () => {
+  const date = new Date(2026, 10, 30, 12, 0, 0); // Пн 30.11.2026
+  const today = new Date(2026, 10, 29, 12, 0, 0);
+
+  test('пустой урок: «+» справа от «пусто», на заголовке ссылки нет', () => {
+    const text = renderDayView({
+      date,
+      schedules: [mkSchedule({ id: 5, lessonNumber: 5, subjectName: 'Химия' })],
+      homeworks: [],
+      tagCtx: TAG_CTX,
+      botUsername: 'school_bot'
+    });
+    expect(text).toBe(
+      '📅 <b>Понедельник, 30.11.2026</b>\n' +
+        '<b>5. Химия</b>\n' +
+        '<i>пусто <a href="https://t.me/school_bot?start=hwadd_5_2026-11-30">+</a></i>'
+    );
+    expect(text).not.toContain('<b>5. Химия</b> <a');
+    assertBalancedHtml(text);
+  });
+
+  test('урок с ДЗ: bold-заголовок + «+», тело в inline <code>, без <pre>/blockquote', () => {
+    const text = renderDayView({
+      date,
+      schedules: [mkSchedule({ id: 6, lessonNumber: 6, subjectName: 'Биология' })],
+      homeworks: [mkHw(6, '§ 12, вопросы 1–3')],
+      tagCtx: TAG_CTX,
+      botUsername: 'school_bot'
+    });
+    expect(text).toBe(
+      '📅 <b>Понедельник, 30.11.2026</b>\n' +
+        '<b>6. Биология</b> <a href="https://t.me/school_bot?start=hwadd_6_2026-11-30">+</a>\n' +
+        '<code>§ 12, вопросы 1–3</code>'
+    );
+    expect(text).not.toContain('<pre>');
+    expect(text).not.toContain('<blockquote>');
+    assertBalancedHtml(text);
+  });
+
+  test('all: только уроки с ДЗ, без ссылок и пустых слотов, bold + <code>', () => {
+    const days = [
+      mkDay(
+        date,
+        [
+          mkSchedule({ id: 5, lessonNumber: 5, subjectName: 'Химия' }),
+          mkSchedule({ id: 6, lessonNumber: 6, subjectName: 'Биология' })
+        ],
+        [mkHw(6, '§ 12')]
+      )
+    ];
+    const chunks = buildAllChunks({ days, tagCtx: TAG_CTX, today: date });
+    expect(chunks).toEqual([
+      '📚 <b>Все ДЗ</b>\n' +
+        '<i>30.11.2026 – 30.11.2026</i>\n' +
+        '📅 <b>Сегодня, 30.11</b>\n' +
+        '<b>6. Биология</b>\n' +
+        '<code>§ 12</code>'
+    ]);
+    const text = chunks.join('\n');
+    expect(text).not.toContain('<a ');
+    expect(text).not.toContain('пусто');
+    expect(text).not.toContain('Химия');
+    expect(text).not.toContain('<pre>');
+    expect(text).not.toContain('<blockquote>');
+    assertBalancedHtml(text);
+  });
+
+  test('day/week/all: нет legacy «? — добавить»/«добавить»/<pre>/<blockquote>', () => {
+    const days = [
+      mkDay(
+        date,
+        [
+          mkSchedule({ id: 1, lessonNumber: 1, subjectName: 'Алгебра' }),
+          mkSchedule({ id: 2, lessonNumber: 2, subjectName: 'Геометрия' })
+        ],
+        [mkHw(1, 'a')]
+      ),
+      mkDay(new Date(2026, 10, 31, 12), [], [])
+    ];
+    const generated = [
+      buildDayChunks({
+        date,
+        schedules: days[0].schedules,
+        homeworks: days[0].homeworks,
+        tagCtx: TAG_CTX,
+        botUsername: 'school_bot'
+      }),
+      buildWeekChunks({ days, tagCtx: TAG_CTX, today, botUsername: 'school_bot' }),
+      buildAllChunks({ days, tagCtx: TAG_CTX, today })
+    ];
+    for (const chunks of generated) {
+      const text = chunks.join('\n');
+      expect(text).not.toContain('? — добавить');
+      expect(text).not.toContain('добавить');
+      expect(text).not.toContain('<pre>');
+      expect(text).not.toContain('</pre>');
+      expect(text).not.toContain('<blockquote>');
+      expect(text).not.toContain('</blockquote>');
+      for (const chunk of chunks) {
+        expect(chunk.length).toBeLessThanOrEqual(4000);
+        assertBalancedHtml(chunk);
+      }
+    }
+    expect(generated[0].join('\n')).toContain('<code>a</code>');
+    expect(generated[1].join('\n')).toContain('<code>a</code>');
+    expect(generated[2].join('\n')).toContain('<code>a</code>');
+  });
+});
+
+describe('Deep links «+» и копируемое тело', () => {
   const date = new Date(2026, 10, 30, 12, 0, 0); // Пн 30.11.2026
   const today = new Date(2026, 10, 29, 12, 0, 0);
 
@@ -337,11 +461,33 @@ describe('Deep links «? — добавить» и копируемое тело
     });
     expect(text).toContain(
       '<b>2. Информатика</b> <i>[Тех]</i> ' +
-        '<a href="https://t.me/school_bot?start=hwadd_7_2026-11-30">? — добавить</a>'
+        '<a href="https://t.me/school_bot?start=hwadd_7_2026-11-30">+</a>\n<code>§ 12</code>'
     );
     expect(text).toContain(
-      '<b>3. История</b> <a href="https://t.me/school_bot?start=hwadd_8_2026-11-30">? — добавить</a>\n<i>пусто</i>'
+      '<b>3. История</b>\n<i>пусто <a href="https://t.me/school_bot?start=hwadd_8_2026-11-30">+</a></i>'
     );
+    assertBalancedHtml(text);
+  });
+
+  test('day: число ссылок = числу уроков, «+» — единственный текст ссылки', () => {
+    const text = renderDayView({
+      date,
+      schedules: [
+        mkSchedule({ id: 21, lessonNumber: 1, subjectName: 'Алгебра' }),
+        mkSchedule({ id: 22, lessonNumber: 2, subjectName: 'Геометрия' }),
+        mkSchedule({ id: 23, lessonNumber: 3, subjectName: 'История' })
+      ],
+      homeworks: [mkHw(21, 'a'), mkHw(23, 'c')],
+      tagCtx: TAG_CTX,
+      botUsername: 'school_bot'
+    });
+    const anchors = text.match(/<a [^>]*>[^<]*<\/a>/g) || [];
+    expect(anchors).toHaveLength(3);
+    for (const anchor of anchors) expect(anchor.endsWith('>+</a>')).toBe(true);
+    expect(text.match(/>\+<\/a>/g)).toHaveLength(3);
+    expect(text).toContain('https://t.me/school_bot?start=hwadd_21_2026-11-30');
+    expect(text).toContain('https://t.me/school_bot?start=hwadd_22_2026-11-30');
+    expect(text).toContain('https://t.me/school_bot?start=hwadd_23_2026-11-30');
     assertBalancedHtml(text);
   });
 
@@ -356,6 +502,7 @@ describe('Deep links «? — добавить» и копируемое тело
       const text = renderDayView({ ...base, botUsername });
       expect(text).not.toContain('<a ');
       expect(text).not.toContain('? — добавить');
+      expect(text).not.toContain('добавить');
     }
   });
 
@@ -372,11 +519,12 @@ describe('Deep links «? — добавить» и копируемое тело
     const text = chunks.join('\n');
     expect(text).toContain('https://t.me/school_bot?start=hwadd_11_2026-11-29');
     expect(text).toContain('https://t.me/school_bot?start=hwadd_12_2026-11-30');
-    expect(text.match(/\? — добавить/g)).toHaveLength(2);
+    expect(text.match(/>\+<\/a>/g)).toHaveLength(2);
+    expect(text).not.toContain('? — добавить');
     for (const chunk of chunks) assertBalancedHtml(chunk);
   });
 
-  test('тело — <pre>, внутри только экранированный текст, без вложенных тегов', () => {
+  test('тело — <code>, внутри только экранированный текст, без вложенных тегов', () => {
     const text = renderDayView({
       date,
       schedules: [mkSchedule({ id: 1, lessonNumber: 1, subjectName: 'Алгебра' })],
@@ -384,8 +532,9 @@ describe('Deep links «? — добавить» и копируемое тело
       tagCtx: TAG_CTX,
       botUsername: 'school_bot'
     });
-    expect(text).toContain('<pre>&lt;b&gt;не тег&lt;/b&gt; &amp; 5 &gt; 2</pre>');
-    expect(text).not.toContain('<pre><');
+    expect(text).toContain('<code>&lt;b&gt;не тег&lt;/b&gt; &amp; 5 &gt; 2</code>');
+    expect(text).not.toContain('<code><');
+    expect(text).not.toContain('<pre>');
     assertBalancedHtml(text);
   });
 
@@ -401,7 +550,7 @@ describe('Deep links «? — добавить» и копируемое тело
       tagCtx: TAG_CTX
     });
     expect(text).not.toContain('\n\n');
-    expect(text).toContain('</pre>\n<b>2. Геометрия</b>');
+    expect(text).toContain('</code>\n<b>2. Геометрия</b>');
     expect(text).toContain('<i>пусто</i>\n<b>3. История</b>');
   });
 });
@@ -462,7 +611,7 @@ describe('Чанкинг HTML', () => {
   });
 
   test('splitHtmlSafe: <pre> закрывается/переоткрывается, ссылка не рвётся', () => {
-    const link = '<a href="https://t.me/school_bot?start=hwadd_1_2026-11-30">? — добавить</a>';
+    const link = '<a href="https://t.me/school_bot?start=hwadd_1_2026-11-30">+</a>';
     const html = `${link}\n<pre>${'текст '.repeat(1500)}</pre>`;
     const parts = splitHtmlSafe(html, 900);
     expect(parts.length).toBeGreaterThan(1);
@@ -478,7 +627,22 @@ describe('Чанкинг HTML', () => {
     expect(linkChunks[0]).toContain(link);
   });
 
-  test('day chunks с длинным телом: ≤4000, pre/blockquote/a сбалансированы', () => {
+  test('splitHtmlSafe: <code> закрывается/переоткрывается, контент не теряется', () => {
+    const body = 'строка текста '.repeat(1000);
+    const html = `<code>${body}</code>`;
+    const parts = splitHtmlSafe(html, 700);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const part of parts) {
+      expect(part.length).toBeLessThanOrEqual(700);
+      expect(part.startsWith('<code>')).toBe(true);
+      expect(part.endsWith('</code>')).toBe(true);
+      expect((part.match(/<code>/g) || []).length).toBe((part.match(/<\/code>/g) || []).length);
+      assertBalancedHtml(part);
+    }
+    expect(parts.join('').match(/строка текста /g)).toHaveLength(1000);
+  });
+
+  test('day chunks с длинным телом: ≤4000, code/a сбалансированы, код закрыт/переоткрыт', () => {
     const body = 'Д'.repeat(9000);
     const date = new Date(2026, 10, 30, 12, 0, 0);
     const chunks = buildDayChunks({
@@ -495,9 +659,15 @@ describe('Чанкинг HTML', () => {
     for (const chunk of chunks) {
       expect(chunk.length).toBeLessThanOrEqual(4000);
       assertBalancedHtml(chunk);
-      expect((chunk.match(/<pre>/g) || []).length).toBe((chunk.match(/<\/pre>/g) || []).length);
+      expect((chunk.match(/<code>/g) || []).length).toBe((chunk.match(/<\/code>/g) || []).length);
+      expect((chunk.match(/<a /g) || []).length).toBe((chunk.match(/<\/a>/g) || []).length);
+      expect(chunk).not.toContain('<pre>');
+      expect(chunk).not.toContain('<blockquote>');
     }
     expect(chunks.join('').match(/Д/g)).toHaveLength(9000);
+    const codeChunks = chunks.filter((chunk) => chunk.includes('<code>'));
+    expect(codeChunks.length).toBeGreaterThan(1);
+    expect(chunks.some((chunk) => chunk.includes('<code>') && chunk.includes('продолжение'))).toBe(true);
   });
 
   test('splitHtmlLines: длинная строка с <i> не ломает HTML', () => {
