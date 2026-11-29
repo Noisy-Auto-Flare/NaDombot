@@ -93,7 +93,7 @@ function existingHomeworkKeyboard() {
         { text: '➕ Добавить', callback_data: 'hw_add' },
         { text: '🔄 Заменить', callback_data: 'hw_replace' }
       ],
-      [{ text: '❌ Отмена', callback_data: 'hw_cancel' }]
+      [{ text: '❌ Отменить', callback_data: 'hw_cancel' }]
     ]
   };
 }
@@ -145,7 +145,7 @@ async function goTextStep(ctx, lastIndex = 2) {
 }
 
 /**
- * Обработка кнопок [➕ Добавить|🔄 Заменить|❌ Отмена] (P2 §13.1).
+ * Обработка кнопок [➕ Добавить|🔄 Заменить|❌ Отменить] (P2 §13.1).
  * @param {object} ctx
  * @param {string} data - callback_data
  * @returns {Promise<boolean>} true если обработано
@@ -156,7 +156,7 @@ async function handleChoiceCallback(ctx, data) {
   if (data === 'hw_cancel') {
     await ctx.reply('❌ Действие отменено.', {
       reply_markup: {
-        inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+        inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
       }
     });
     await ctx.scene.leave();

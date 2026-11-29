@@ -36,7 +36,7 @@ async function handleTextFallback(ctx) {
           reply_markup: {
             inline_keyboard: [
               [{ text: '➕ Добавить ДЗ', callback_data: 'add_homework' }],
-              [{ text: '🔙 Меню', callback_data: 'back_to_menu' }]
+              [{ text: '🔙 В меню', callback_data: 'back_to_menu' }]
             ]
           }
         }

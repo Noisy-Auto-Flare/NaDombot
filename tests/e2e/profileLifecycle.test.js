@@ -60,6 +60,13 @@ describe('A6: карточка /profile', () => {
     );
   });
 
+  test('callback profile: answerCbQuery вызван ровно один раз (нет вечного спиннера)', async () => {
+    const { ctx, calls } = createMockCtx({ userId: USER, firstName: 'Ivan', callbackData: 'profile' });
+    await handleProfile(ctx);
+    expect(calls.answered).toBe(1);
+    expect(replyTexts(calls).join('\n')).toContain('Ваш профиль');
+  });
+
   test('«Изменить профиль» ведёт в selectProfile с edit=track', async () => {
     const { ctx, calls } = createMockCtx({ userId: USER, firstName: 'Ivan' });
     await handleProfileEditTrack(ctx);
@@ -97,7 +104,19 @@ describe('A6: сброс профиля → онбординг заново', ()
   test('тоггл без профиля просит выбрать профиль', async () => {
     const { ctx, calls } = createMockCtx({ userId: USER, firstName: 'Ivan' });
     await handleProfileToggleScope(ctx);
-    expect(replyTexts(calls).join('\n')).toContain('Профиль не выбран');
+    const text = replyTexts(calls).join('\n');
+    expect(text).toContain('Профиль не выбран');
+    expect(text).toContain('Нужен класс — профиль и учителя можно указать позже');
+    expect(replyButtons(calls)).toContain('select_profile');
+  });
+
+  test('карточка без профиля: тот же копирайт «Нужен класс», callback отвечен', async () => {
+    const { ctx, calls } = createMockCtx({ userId: USER, firstName: 'Ivan', callbackData: 'profile' });
+    await handleProfile(ctx);
+    expect(calls.answered).toBe(1);
+    const text = replyTexts(calls).join('\n');
+    expect(text).toContain('Нужен класс — профиль и учителя можно указать позже');
+    expect(text).not.toContain('Профиль и учитель обязательны');
     expect(replyButtons(calls)).toContain('select_profile');
   });
 });

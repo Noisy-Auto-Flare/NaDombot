@@ -11,8 +11,12 @@ const MULTIPROFILE_KEY = 'multiprofile_enabled';
  * Получить текущий режим видимости домашнего задания.
  * personal — у каждого своё (по userId)
  * shared  — общее, видно всем
+ * `options.strict` — пробросить ошибку чтения БД (виды не должны врать «пусто»).
+ * @param {{strict?: boolean}} [options]
+ * @returns {Promise<'personal'|'shared'>}
  */
-async function getHomeworkVisibility() {
+async function getHomeworkVisibility(options = {}) {
+  const strict = !!(options && options.strict);
   try {
     const setting = await Setting.findByPk(HOMEWORK_VISIBILITY_KEY);
     if (!setting) {
@@ -21,6 +25,7 @@ async function getHomeworkVisibility() {
     return setting.value === HOMEWORK_VISIBILITY_SHARED ? HOMEWORK_VISIBILITY_SHARED : HOMEWORK_VISIBILITY_PERSONAL;
   } catch (err) {
     logger.error('Ошибка при получении настройки видимости:', err);
+    if (strict) throw err;
     return HOMEWORK_VISIBILITY_PERSONAL;
   }
 }

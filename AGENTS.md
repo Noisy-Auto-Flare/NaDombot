@@ -19,7 +19,7 @@ Telegram bot-diary for homework (school 10a). Node.js 22 LTS + Telegraf 4 + Sequ
 ├── src/handlers/          # commands.js — all reply/callback handlers
 ├── src/scenes/            # 4 WizardScene: addHomework, addHomeworkOnDate, manageSchedule, selectProfile
 │   └── helpers/           # manageScheduleHelpers — 37 exports: handlers/domain helpers, parseBellInput, prompts
-├── src/utils/             # pure logic: 24 modules (moscowTime, normalizer, etc.) + colocated tests
+├── src/utils/             # pure logic: 26 modules (moscowTime, homeworkView, html, etc.) + colocated tests
 ├── src/middleware/        # 3 файла: isAdmin, lazyOnboarding, userTelemetry
 ├── scripts/               # export-db, import-db, seed-10a-multiprofile (seed-10a-schedule — legacy), check-boot
 ├── tests/                 # unit + integration + e2e (jest, coverage gate in CI)
@@ -40,9 +40,10 @@ Telegram bot-diary for homework (school 10a). Node.js 22 LTS + Telegraf 4 + Sequ
 | Subject matching               | `src/utils/subjectNormalizer.js`                                                         | NFKC, lower, ё→е, collapse spaces, strip `.,;:!?`, firstToken fallback                                                                              |
 | Room / lesson validation       | `src/utils/scheduleValidator.js`, `src/utils/lessonTimeValidator.js`                     | `parseLessonInput`, `validateTimeRange`                                                                                                             |
 | Homework visibility toggle     | `src/utils/settings.js` + `src/models/Setting.js`                                        | `personal` vs `shared` via `Setting` key                                                                                                            |
-| Weekly/ завтра formatting      | `src/utils/scheduleUtils.js`, `src/utils/scheduleFormatter.js`, `src/utils/dateUtils.js` | `getHomeworkForDate/Week`, `formatWeeklySchedule`                                                                                                   |
+| Weekly/ завтра formatting      | `src/utils/scheduleUtils.js`, `src/utils/scheduleFormatter.js`, `src/utils/dateUtils.js` | `getHomeworkForDate/Week/UpcomingDays`, `formatWeeklySchedule`                                                                                      |
+| Homework HTML views            | `src/utils/homeworkView.js` + `src/utils/html.js`                                        | `buildDay/Week/AllChunks`, `escapeHtml`, `splitHtmlSafe`; 4000-char chunks, `пусто` empty state                                                     |
 | DB init + broken-schema fix    | `src/config/database.js`                                                                 | detects legacy uniques, repairs table, `sequelize.sync()` + manual column/index migrations                                                          |
-| Keyboards                      | `src/utils/keyboards.js`                                                                 | `cancelKeyboard`, `backKeyboard`, `backToMenuKeyboard`, `adminBackKeyboard`, `homeworkCancelKeyboard`, `adminMainKeyboard`, `lessonsManageKeyboard` |
+| Keyboards                      | `src/utils/keyboards.js`                                                                 | `buildMainMenuKeyboard`, `cancelKeyboard`, `backKeyboard`, `backToMenuKeyboard`, `adminBackKeyboard`, `homeworkCancelKeyboard`, `adminMainKeyboard` |
 | Retention cleanup              | `src/utils/cleanup.js`                                                                   | boot: `cleanupOldUserEvents` (14 дней) + daily job; `cleanupOldHomeworks` — только вручную                                                          |
 | Seed 10 bells                  | `src/utils/seedLessonTimes.js`                                                           | creates only missing lesson numbers; never overwrites existing                                                                                      |
 | Docker / prod                  | `docker-compose.yml`, `Dockerfile`                                                       | SQLite-only, volume `sqlite_data:/app/data`                                                                                                         |
@@ -60,7 +61,9 @@ Telegram bot-diary for homework (school 10a). Node.js 22 LTS + Telegraf 4 + Sequ
 | `Setting`                        | Model       | `src/models/Setting.js`             | KV `key`/`value` — homework visibility                                                            |
 | `scheduleService`                | service     | `src/services/scheduleService.js`   | CRUD + `findBySubjectNormalized` (subjectsMatch), sanitizers                                      |
 | `LessonTimeService`              | service     | `src/services/LessonTimeService.js` | `findAllOrdered`, `getBellScheduleMap()`                                                          |
-| `handleStart/handleHelp/...`     | handlers    | `src/handlers/commands.js`          | 23 exported handlers, admin-gated via `isAdmin(ctx)`                                              |
+| `handleStart/handleHelp/...`     | handlers    | `src/handlers/commands.js`          | 25 exported handlers, admin-gated via `isAdmin(ctx)`                                              |
+| `handleHomeworkAll`              | handler     | `src/handlers/commands.js`          | `Все ДЗ` today..+13, pages of 8 via `homework_all:<offset>`; profile/visibility via strict reads  |
+| `buildHistoryChunks`             | fn          | `src/utils/history.js`              | compact HTML history, single-date header, `продолжение`, tag-safe chunking                        |
 | `resolveCurrentLesson`           | fn          | `src/utils/lessonResolver.js:19`    | core: `now` (flex) + `scheduleRows` + `bellMap` → `{status, nextLesson,…}`                        |
 | `formatCurrentLessonMessage`     | fn          | `src/utils/lessonFormatter.js`      | renders lesson/break/before/after, room fallback `не указан`                                      |
 | `normalizeSubject/subjectsMatch` | fns         | `src/utils/subjectNormalizer.js`    | Cyrillic-safe, firstToken fallback                                                                |

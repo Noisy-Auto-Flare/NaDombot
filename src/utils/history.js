@@ -1,13 +1,23 @@
-const { getHomeworkForDate, mergeHomeworkBySchedule, splitMessageChunks } = require('./scheduleUtils');
+const { getHomeworkForDate, mergeHomeworkBySchedule } = require('./scheduleUtils');
 // Единственный источник getMoscowToday — moscowTime.js (здесь ре-экспорт для совместимости)
 const { getMoscowToday } = require('./moscowTime');
-const { toISODate } = require('./dateUtils');
+const { toISODate, formatDate } = require('./dateUtils');
+const {
+  escapeHtml,
+  truncateForDisplay,
+  splitEscapedText,
+  splitHtmlSafe,
+  splitHtmlLines,
+  MESSAGE_CHUNK_LIMIT
+} = require('./html');
+const { buildAudienceTag } = require('./audience');
+const { EMPTY_STATE } = require('./homeworkView');
 
 /**
  * P3 §13.3 — История ДЗ вместо автоудаления.
  * Прошлое листается (недели/месяцы назад), ничего не удаляется.
  * Скоуп = профиль/scope/visibility — через getHomeworkForDate на каждую дату.
- * Компактный плотный вид: `DD.MM — Предмет: текст` (без украшений).
+ * Компактный плотный вид: `DD.MM — Предмет: текст` (+ тег аудитории после предмета).
  */
 
 const HISTORY_MAX_DAYS = 62;
@@ -134,18 +144,18 @@ function getRecentMonths(count = 3) {
 }
 
 /**
- * Компактный плотный вид истории: `DD.MM — Предмет: текст` (без украшений).
+ * Строки компактной истории: `DD.MM — Предмет <i>[Тег]</i>: текст` (HTML-safe).
  * Дубли одного урока схлопнуты (дедуп как в merged-view); пустые уроки пропущены.
+ * Предмет и audience-тег обрезаются для показа, тело ДЗ — нет.
  * @param {Array<{date: Date, schedules: Array, homeworks: Array}>} daysData
- * @returns {string}
+ * @param {object|null} [tagCtx]
+ * @returns {Array<string>}
  */
-function formatHistoryCompact(daysData) {
+function buildHistoryLines(daysData, tagCtx = null) {
   const lines = [];
   for (const day of daysData || []) {
     if (!day || !day.date) continue;
     const ddmm = formatDDMM(day.date instanceof Date ? day.date : new Date(day.date));
-    const byId = new Map();
-    for (const s of day.schedules || []) byId.set(s.id, s);
     const merged = mergeHomeworkBySchedule(day.homeworks);
     const ordered = [...(day.schedules || [])].sort((a, b) => {
       if (a.lessonNumber !== b.lessonNumber) return a.lessonNumber - b.lessonNumber;
@@ -154,23 +164,120 @@ function formatHistoryCompact(daysData) {
     for (const schedule of ordered) {
       const texts = merged.get(schedule.id);
       if (!texts || texts.length === 0) continue;
-      const subject = schedule.subjectName || 'Урок';
+      const subject = escapeHtml(truncateForDisplay(schedule.subjectName || 'Урок'));
+      const tag = buildAudienceTag(schedule, tagCtx || {}, tagCtx || {});
+      const tagPart = tag ? ` <i>${escapeHtml(truncateForDisplay(tag))}</i>` : '';
+      const prefix = `${ddmm} — ${subject}${tagPart}: `;
       for (const text of texts) {
-        lines.push(`${ddmm} — ${subject}: ${text}`);
+        const escaped = escapeHtml(text);
+        const maxBody = Math.max(80, MESSAGE_CHUNK_LIMIT - prefix.length - 16);
+        for (const part of splitEscapedText(escaped, maxBody)) {
+          lines.push(`${prefix}${part}`);
+        }
       }
     }
   }
-  if (lines.length === 0) return 'За этот период домашних заданий нет.';
-  return lines.join('\n');
+  return lines;
 }
 
 /**
- * Разбить компактную историю на чанки для отправки (лимит 4000, как везде).
- * @param {string} text
+ * Заголовок истории: `📜 История` + диапазон.
+ * Один и тот же день start/end — одна дата, иначе `start – end`.
+ * @param {Date|null} [start]
+ * @param {Date|null} [end]
+ * @returns {string}
+ */
+function buildHistoryHeader(start = null, end = null) {
+  let header = '📜 <b>История</b>';
+  if (start && end) {
+    const range = toISODate(start) === toISODate(end) ? formatDate(start) : `${formatDate(start)} – ${formatDate(end)}`;
+    header += `\n<i>${range}</i>`;
+  }
+  return header;
+}
+
+/**
+ * Компактный плотный вид истории (legacy-строка для тестов/совместимости).
+ * Для отправки используйте buildHistoryChunks.
+ * @param {Array<{date: Date, schedules: Array, homeworks: Array}>} daysData
+ * @param {{tagCtx?: object|null, start?: Date|null, end?: Date|null, includeHeader?: boolean}} [options]
+ * @returns {string}
+ */
+function formatHistoryCompact(daysData, options = {}) {
+  const opts = options || {};
+  const { tagCtx = null, start = null, end = null } = opts;
+  const includeHeader = opts.includeHeader != null ? !!opts.includeHeader : !!(start && end);
+  const lines = buildHistoryLines(daysData, tagCtx);
+  const header = includeHeader ? buildHistoryHeader(start, end) : '';
+  if (lines.length === 0) return header ? `${header}\n\n${EMPTY_STATE}` : EMPTY_STATE;
+  return header ? `${header}\n\n${lines.join('\n')}` : lines.join('\n');
+}
+
+/**
+ * Готовые HTML-чанки истории: заголовок + диапазон в первом, continuation-хедер
+ * (`📜 История · продолжение`) во всех следующих. Header-only чанков нет:
+ * заголовок всегда делит чанк с первой строкой (эмодзи пустого вида — с 📭).
+ * @param {Array<{date: Date, schedules: Array, homeworks: Array}>} daysData
+ * @param {{tagCtx?: object|null, start?: Date|null, end?: Date|null}} [options]
  * @returns {Array<string>}
  */
+function buildHistoryChunks(daysData, options = {}) {
+  const opts = options || {};
+  const { tagCtx = null, start = null, end = null } = opts;
+  const lines = buildHistoryLines(daysData, tagCtx);
+  const header = buildHistoryHeader(start, end);
+  if (lines.length === 0) return [`${header}\n\n${EMPTY_STATE}`];
+
+  const contHeader = '📜 <b>История</b> · <i>продолжение</i>';
+  const max = MESSAGE_CHUNK_LIMIT;
+  const reserve = Math.max(header.length, contHeader.length);
+  const pieceBudget = Math.max(80, max - reserve - 2);
+  const chunks = [];
+  let current = header;
+  let hasLine = false;
+
+  const append = (line) => {
+    current = `${current}${hasLine ? '\n' : '\n\n'}${line}`;
+    hasLine = true;
+  };
+  const flush = () => {
+    if (hasLine) chunks.push(current);
+    current = contHeader;
+    hasLine = false;
+  };
+  const appendLongLine = (line) => {
+    const available = max - current.length - 2;
+    const parts = splitHtmlSafe(line, Math.max(1, Math.min(pieceBudget, available)));
+    for (let i = 0; i < parts.length; i++) {
+      if (i > 0) flush();
+      append(parts[i]);
+    }
+  };
+
+  for (const line of lines) {
+    if (hasLine && current.length + 1 + line.length <= max) {
+      append(line);
+      continue;
+    }
+    if (hasLine) flush();
+    if (current.length + 2 + line.length <= max) {
+      append(line);
+      continue;
+    }
+    appendLongLine(line);
+  }
+  if (hasLine) chunks.push(current);
+  return chunks;
+}
+
+/**
+ * Legacy-совместимость: разрезать готовый текст истории на чанки.
+ * @param {string} text
+ * @returns {Array<string>}
+ * @deprecated используйте buildHistoryChunks (заголовки продолжений).
+ */
 function splitHistoryChunks(text) {
-  return splitMessageChunks(text);
+  return splitHtmlLines(text, MESSAGE_CHUNK_LIMIT);
 }
 
 module.exports = {
@@ -184,6 +291,9 @@ module.exports = {
   getHistoryWeek,
   getHistoryMonth,
   getRecentMonths,
+  buildHistoryLines,
+  buildHistoryHeader,
   formatHistoryCompact,
+  buildHistoryChunks,
   splitHistoryChunks
 };

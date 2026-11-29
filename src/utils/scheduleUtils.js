@@ -1,16 +1,19 @@
 const { Op } = require('sequelize');
 const { Schedule } = require('../models');
 const { getNextDayOfWeek } = require('./dateUtils');
-const { getMoscowDayOfWeek, getCalendarDayOfWeek, getMoscowToday, getMoscowNow, parseHHMM } = require('./moscowTime');
+const {
+  getMoscowDayOfWeek,
+  getCalendarDayOfWeek,
+  getMoscowToday,
+  getMoscowNow,
+  parseHHMM,
+  parseCalendarDate
+} = require('./moscowTime');
 const { getHomeworkVisibility, HOMEWORK_VISIBILITY_SHARED } = require('./settings');
+const { getUserProfile } = require('./userProfile');
 const { subjectsMatch } = require('./subjectNormalizer');
-const { isVisibleWithScope, buildAudienceTag } = require('./audience');
-const logger = require('./logger');
-
-/**
- * Лимит длины одного сообщения Telegram для чанкинга merged-view (P2: 4000, не 4096).
- */
-const MESSAGE_CHUNK_LIMIT = 4000;
+const { isVisibleWithScope } = require('./audience');
+const { MESSAGE_CHUNK_LIMIT, mergeHomeworkBySchedule, renderDayView } = require('./homeworkView');
 
 /**
  * Утилиты для работы с расписанием
@@ -220,30 +223,27 @@ async function getScheduleForDay(dayOfWeek, userProfile = null) {
  * Если режим personal — показываем ДЗ только текущего пользователя.
  * Если режим shared  — показываем ДЗ всех пользователей.
  * С фильтром аудитории через UserProfile → getScheduleForDay.
+ * Чтение профиля/visibility — strict: ошибка БД пробрасывается, а не превращается
+ * в ложный «нет профиля» + `📭 пусто`.
+ * @param {number|string} userId
+ * @param {Date} date
+ * @returns {Promise<{date: Date, schedules: Array, homeworks: Array}>}
  */
 async function getHomeworkForDate(userId, date) {
-  const { Homework, UserProfile } = require('../models');
+  const { Homework } = require('../models');
   // date — КАЛЕНДАРНАЯ дата: будний день её собственных Y-M-D (не дня instant-момента)
   const dayOfWeek = getCalendarDayOfWeek(date);
 
-  // Резолвим профиль пользователя
+  // Резолвим профиль пользователя (strict: ошибка БД не маскируется под «нет профиля»)
   let userProfile = null;
   if (userId != null) {
-    try {
-      userProfile = await UserProfile.findByPk(userId);
-      if (!userProfile) {
-        // try string version
-        userProfile = await UserProfile.findByPk(String(userId));
-      }
-    } catch (_e) {
-      userProfile = null;
-    }
+    userProfile = await getUserProfile(userId, { strict: true });
   }
 
   // Получаем расписание на этот день с учётом аудитории
   const schedules = await getScheduleForDay(dayOfWeek, userProfile);
 
-  const visibility = await getHomeworkVisibility();
+  const visibility = await getHomeworkVisibility({ strict: true });
   // Строка даты из тех же локальных Y-M-D, что и будний день выше (инвариант заголовка)
   const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 
@@ -304,29 +304,51 @@ async function getHomeworkForWeek(userId, startDate) {
 }
 
 /**
- * Сгруппировать строки домашки по scheduleId с дедупом одинаковых текстов (P2 §4a).
- * Дубли одного урока: уникальные тексты (trim) в порядке updatedAt, join — на показе.
- * @param {Array} homeworks - строки Homework (scheduleId, content, updatedAt)
- * @returns {Map<number, Array<string>>} scheduleId → уникальные тексты
+ * Нормализовать daysCount окна «Все ДЗ»: конечное целое, clamp 1..31.
+ * NaN/Infinity/не-число → 14 (исторический дефолт), 14.7 → 14.
+ * @param {unknown} value
+ * @returns {number}
  */
-function mergeHomeworkBySchedule(homeworks) {
-  const bySchedule = new Map();
-  const sorted = [...(homeworks || [])].sort((a, b) => {
-    const ta = a && a.updatedAt ? new Date(a.updatedAt).getTime() : 0;
-    const tb = b && b.updatedAt ? new Date(b.updatedAt).getTime() : 0;
-    return ta - tb;
-  });
-  for (const hw of sorted) {
-    const text = hw && hw.content != null ? String(hw.content).trim() : '';
-    if (!text) continue;
-    if (!bySchedule.has(hw.scheduleId)) bySchedule.set(hw.scheduleId, []);
-    const list = bySchedule.get(hw.scheduleId);
-    if (!list.includes(text)) list.push(text);
+function normalizeUpcomingDaysCount(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 14;
+  const count = Math.trunc(value);
+  if (count < 1) return 1;
+  if (count > 31) return 31;
+  return count;
+}
+
+/**
+ * Базовая календарная дата окна: Date как есть, 'YYYY-MM-DD' — через
+ * parseCalendarDate (полдень тех же Y-M-D, без UTC-сдвига). Иначе — throw.
+ * @param {unknown} value
+ * @returns {Date}
+ */
+function resolveUpcomingBaseDate(value) {
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) throw new Error('INVALID_START_DATE');
+    return value;
   }
-  logger.debug(
-    `merge: homeworks=${(homeworks || []).length} schedules=${bySchedule.size} texts=${[...bySchedule.values()].reduce((n, l) => n + l.length, 0)}`
-  );
-  return bySchedule;
+  if (typeof value === 'string') return parseCalendarDate(value);
+  throw new Error('INVALID_START_DATE');
+}
+
+/**
+ * 14 календарных дней «известного» ДЗ: сегодня + 13 (окно date-picker).
+ * Для каждого дня — штатный getHomeworkForDate (visibility/audience внутри).
+ * @param {string|number} userId
+ * @param {Date|string} [startDate] - московская календарная дата (полдень) или 'YYYY-MM-DD'
+ * @param {number} [daysCount=14] - конечное целое, clamp 1..31; иначе 14
+ * @returns {Promise<Array<{date: Date, schedules: Array, homeworks: Array}>>}
+ */
+async function getHomeworkForUpcomingDays(userId, startDate = getMoscowToday(), daysCount = 14) {
+  const base = resolveUpcomingBaseDate(startDate);
+  const count = normalizeUpcomingDaysCount(daysCount);
+  const days = [];
+  for (let i = 0; i < count; i++) {
+    const date = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i, 12, 0, 0, 0);
+    days.push(await getHomeworkForDate(userId, date));
+  }
+  return days;
 }
 
 /**
@@ -360,54 +382,33 @@ async function getTagContext() {
 }
 
 /**
- * Merged-рендер домашки на дату (P2 §4, display-time merge).
- * - Дубли одного scheduleId: join уникальных текстов через "\n\n", без тегов.
- * - Варианты аудиторий (разные scheduleId): соседние строки, каждая с обязательным
+ * Merged-рендер домашки на дату (P2 §4, display-time merge, HTML).
+ * - Дубли одного scheduleId: join уникальных текстов через "\n\n", без audience-тегов.
+ * - Варианты аудиторий (разные scheduleId): соседние блоки, каждый с обязательным
  *   тегом по tags.template (дефолт "[Тех · Белова]").
+ * - Пустой день — `📭 <i>пусто</i>`; пустой урок внутри дня — `<i>пусто</i>`.
  * Чистая синхронная функция; tagCtx опционален (null → теги по голым id).
+ * @deprecated legacy/test-only HTML-алиас renderDayView; продуктовые виды используют buildDayChunks.
  * @param {{date: Date, schedules: Array, homeworks: Array}} homeworkData
  * @param {{template:string, showClass:boolean, maxSegments:number, trackNames:Map, subgroupNames:Map}|null} [tagCtx]
  * @returns {string}
  */
 function formatHomeworkMerged(homeworkData, tagCtx = null) {
-  const { date, schedules, homeworks } = homeworkData;
-  const { formatDate, getDayName } = require('./dateUtils');
-
-  // Заголовок — календарный день тех же Y-M-D даты (инвариант с расписанием и строками ДЗ)
-  const dayOfWeek = getCalendarDayOfWeek(date);
-  let result = `📅 ${getDayName(dayOfWeek)}, ${formatDate(date)}\n\n`;
-
-  if (!schedules || schedules.length === 0) {
-    result += 'Расписание пусто\n';
-    return result;
-  }
-
-  const merged = mergeHomeworkBySchedule(homeworks);
-  const ordered = [...schedules].sort((a, b) => {
-    if (a.lessonNumber !== b.lessonNumber) return a.lessonNumber - b.lessonNumber;
-    return (a.id || 0) - (b.id || 0);
+  return renderDayView({
+    date: homeworkData.date,
+    schedules: homeworkData.schedules,
+    homeworks: homeworkData.homeworks,
+    tagCtx
   });
-
-  for (const schedule of ordered) {
-    // Кабинеты в списках ДЗ не показываем (только в «текущем уроке»);
-    // варианты различаются тегами аудитории.
-    const tag = buildAudienceTag(schedule, tagCtx || {}, tagCtx || {});
-    const tagSuffix = tag ? ` ${tag}` : '';
-    result += `${schedule.lessonNumber}. ${schedule.subjectName}${tagSuffix}\n`;
-    const texts = merged.get(schedule.id);
-    if (texts && texts.length > 0) {
-      result += texts.map((t) => `   📝 ${t}`).join('\n\n') + '\n\n';
-    } else {
-      result += '   ✅ Нет домашнего задания\n\n';
-    }
-  }
-
-  return result;
 }
 
 /**
  * Форматировать домашнее задание для отображения (merged-view; P2 §4).
  * При выключенном флаге это и есть поведение OFF (тот же код, что scope all).
+ * @deprecated legacy/test-only HTML-алиас formatHomeworkMerged; оставлен для совместимости тестов.
+ * @param {{date: Date, schedules: Array, homeworks: Array}} homeworkData
+ * @param {object|null} [tagCtx]
+ * @returns {string}
  */
 function formatHomework(homeworkData, tagCtx = null) {
   return formatHomeworkMerged(homeworkData, tagCtx);
@@ -454,6 +455,7 @@ module.exports = {
   getScheduleForDay,
   getHomeworkForDate,
   getHomeworkForWeek,
+  getHomeworkForUpcomingDays,
   formatHomework,
   formatHomeworkMerged,
   mergeHomeworkBySchedule,

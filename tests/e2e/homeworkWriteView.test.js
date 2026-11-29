@@ -19,9 +19,10 @@ const {
   getHomeworkForDate,
   formatHomeworkMerged,
   getTagContext,
-  splitMessageChunks,
   MESSAGE_CHUNK_LIMIT
 } = require('../../src/utils/scheduleUtils');
+const { buildDayChunks } = require('../../src/utils/homeworkView');
+const { assertBalancedHtml } = require('../../src/utils/html');
 const scheduleService = require('../../src/services/scheduleService');
 const { createMockCtx, replyTexts } = require('./mockCtx');
 const addHomeworkScene = require('../../src/scenes/addHomeworkScene');
@@ -213,8 +214,8 @@ describe('A3: наблюдатель видит обе строки с тега�
     const data = await getHomeworkForDate(OBS, MONDAY);
     const tagCtx = await getTagContext();
     const text = formatHomeworkMerged(data, tagCtx);
-    expect(text).toContain('2. Информатика [Тех]');
-    expect(text).toContain('2. Информатика [Соц.-эконом.]');
+    expect(text).toContain('<b>2. Информатика</b> <i>[Тех]</i>');
+    expect(text).toContain('<b>2. Информатика</b> <i>[Соц.-эконом.]</i>');
     expect(text).toContain('прога тех');
     expect(text).toContain('прога соц');
   });
@@ -223,8 +224,8 @@ describe('A3: наблюдатель видит обе строки с тега�
     const data = await getHomeworkForDate(OBS, WEDNESDAY);
     const tagCtx = await getTagContext();
     const text = formatHomeworkMerged(data, tagCtx);
-    expect(text).toContain('3. Английский [Белова]');
-    expect(text).toContain('3. Английский [Фирфарова]');
+    expect(text).toContain('<b>3. Английский</b> <i>[Белова]</i>');
+    expect(text).toContain('<b>3. Английский</b> <i>[Фирфарова]</i>');
     expect(text).toContain('белова текст');
     expect(text).toContain('фирфарова текст');
   });
@@ -245,7 +246,7 @@ describe('A3: наблюдатель видит обе строки с тега�
 });
 
 describe('merged-view: теги + чанкинг 4000', () => {
-  test('длинная неделя режется на чанки ≤4000 без потерь', async () => {
+  test('длинный день режется на HTML-чанки ≤4000 без потерь', async () => {
     const big = 'домашка '.repeat(600);
     await Homework.create({ userId: OBS, scheduleId: bio.id, date: MONDAY2_STR, content: big });
     await Homework.create({ userId: OBS, scheduleId: informTech.id, date: MONDAY2_STR, content: big });
@@ -257,9 +258,13 @@ describe('merged-view: теги + чанкинг 4000', () => {
     expect(text.length).toBeGreaterThan(4000);
     expect(text).toContain('[Тех]');
 
-    const parts = splitMessageChunks(text);
+    const parts = buildDayChunks({ ...data, tagCtx });
     expect(parts.length).toBeGreaterThan(1);
-    for (const p of parts) expect(p.length).toBeLessThanOrEqual(4000);
-    expect(parts.join('').replace(/\n/g, '')).toBe(text.replace(/\n/g, ''));
+    for (const p of parts) {
+      expect(p.length).toBeLessThanOrEqual(4000);
+      assertBalancedHtml(p);
+    }
+    // Контент не потерян: 2 урока × 600 повторов.
+    expect(parts.join('').match(/домашка/g).length).toBe(1200);
   });
 });

@@ -5,7 +5,7 @@ const scheduleService = require('../services/scheduleService');
 const { getMoscowNow, getMoscowToday, getCalendarDayOfWeek, parseCalendarDate } = require('../utils/moscowTime');
 const { formatDate, getDayName, toISODate } = require('../utils/dateUtils');
 const { dismissKeyboard } = require('../utils/navigation');
-const { homeworkCancelKeyboard } = require('../utils/keyboards');
+const { homeworkCancelKeyboard, sanitizeButtonText } = require('../utils/keyboards');
 const { getRecentLessonRows, buildQuickPickLabel } = require('../utils/recentLessons');
 const { getTagContext } = require('../utils/scheduleUtils');
 const { buildAudienceTag, isSubgroupOnlyChoice, isVisibleWithScope } = require('../utils/audience');
@@ -208,7 +208,7 @@ async function proceedWithScheduleDate(ctx, schedule, date) {
     logger.error('fetchExistingHomework', e.message || e);
     await ctx.reply('❌ Не удалось проверить существующие записи. Попробуйте позже.', {
       reply_markup: {
-        inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+        inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
       }
     });
     return ctx.scene.leave();
@@ -254,7 +254,7 @@ async function showDateVariantPicker(ctx, isoDate, matching) {
     const keyboard = matching.map((s) => {
       const info = subMap.get(s.subgroupId) || {};
       const label = info.teacher || info.name || s.subgroupId || s.subjectName;
-      return [{ text: label, callback_data: `hw_variant:${s.id}:${isoDate}` }];
+      return [{ text: sanitizeButtonText(label, 40), callback_data: `hw_variant:${s.id}:${isoDate}` }];
     });
     keyboard.push(...homeworkCancelKeyboard.reply_markup.inline_keyboard);
     await ctx.reply(`📚 ${humanDate}: у кого именно?`, {
@@ -265,7 +265,7 @@ async function showDateVariantPicker(ctx, isoDate, matching) {
   const keyboard = matching.map((s) => {
     const tag = buildAudienceTag(s, tagCtx || {}, tagCtx || {});
     const label = `${tag || s.subjectName} · ${s.lessonNumber} ур.`;
-    return [{ text: label, callback_data: `hw_variant:${s.id}:${isoDate}` }];
+    return [{ text: sanitizeButtonText(label, 40), callback_data: `hw_variant:${s.id}:${isoDate}` }];
   });
   keyboard.push(...homeworkCancelKeyboard.reply_markup.inline_keyboard);
   await ctx.reply(`📚 ${humanDate}: несколько вариантов — выбери:`, {
@@ -303,15 +303,16 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
     }
     const keyboard = [];
     for (const row of quickRows) {
-      keyboard.push([{ text: buildQuickPickLabel(row, quickTagCtx), callback_data: `quick:${row.id}` }]);
+      keyboard.push([
+        { text: sanitizeButtonText(buildQuickPickLabel(row, quickTagCtx), 40), callback_data: `quick:${row.id}` }
+      ]);
     }
     keyboard.push(...homeworkCancelKeyboard.reply_markup.inline_keyboard);
 
-    const quickHint = quickRows.length ? '\n\n_Или выберите быстрый вариант из последних уроков:_' : '';
+    const quickHint = quickRows.length ? '\n\nИли выберите быстрый вариант из последних уроков:' : '';
     await ctx.reply(
       '📚 Введите название предмета, по которому хотите добавить домашнее задание на конкретную дату:' + quickHint,
       {
-        parse_mode: quickRows.length ? 'Markdown' : undefined,
         reply_markup: {
           inline_keyboard: keyboard
         }
@@ -330,7 +331,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
         await ctx.answerCbQuery();
         await ctx.reply('❌ Действие отменено.', {
           reply_markup: {
-            inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+            inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
           }
         });
         return ctx.scene.leave();
@@ -372,7 +373,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
                 `или обратитесь к администратору для добавления предмета в расписание.`,
               {
                 reply_markup: {
-                  inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+                  inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
                 }
               }
             );
@@ -388,7 +389,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
           if (!keyboard) {
             await ctx.reply(`❌ В ближайшие 2 недели нет уроков по предмету "${subjectName}".`, {
               reply_markup: {
-                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+                inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
               }
             });
             return ctx.scene.leave();
@@ -406,7 +407,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
           logger.error('Ошибка при поиске предмета:', error);
           await ctx.reply('❌ Произошла ошибка при поиске предмета. Попробуйте позже.', {
             reply_markup: {
-              inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+              inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
             }
           });
           return ctx.scene.leave();
@@ -438,7 +439,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
               reply_markup: {
                 inline_keyboard: [
                   [{ text: '👋 Выбрать профиль', callback_data: 'select_profile' }],
-                  [{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]
+                  [{ text: '🔙 В меню', callback_data: 'back_to_menu' }]
                 ]
               }
             });
@@ -518,7 +519,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
           if (!access.ok) {
             await ctx.reply('❌ Урок недоступен. Выберите дату заново.', {
               reply_markup: {
-                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+                inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
               }
             });
             return ctx.scene.leave();
@@ -545,7 +546,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
             await ctx.answerCbQuery();
             await ctx.reply('❌ Урок не найден. Попробуйте ещё раз.', {
               reply_markup: {
-                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+                inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
               }
             });
             return ctx.scene.leave();
@@ -555,7 +556,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
             await ctx.answerCbQuery();
             await ctx.reply('❌ Урок не найден. Попробуйте ещё раз.', {
               reply_markup: {
-                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+                inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
               }
             });
             return ctx.scene.leave();
@@ -566,7 +567,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
             await ctx.answerCbQuery();
             await ctx.reply('❌ Урок недоступен. Выберите дату заново.', {
               reply_markup: {
-                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+                inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
               }
             });
             return ctx.scene.leave();
@@ -580,7 +581,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
             await ctx.answerCbQuery();
             await ctx.reply('❌ Некорректная дата. Выберите дату заново.', {
               reply_markup: {
-                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+                inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
               }
             });
             return ctx.scene.leave();
@@ -589,7 +590,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
             await ctx.answerCbQuery();
             await ctx.reply('❌ Урок не соответствует выбранной дате. Выберите дату заново.', {
               reply_markup: {
-                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+                inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
               }
             });
             return ctx.scene.leave();
@@ -598,7 +599,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
             await ctx.answerCbQuery();
             await ctx.reply('❌ Дата вне доступного диапазона. Выберите дату заново.', {
               reply_markup: {
-                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+                inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
               }
             });
             return ctx.scene.leave();
@@ -610,7 +611,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
             await ctx.answerCbQuery();
             await ctx.reply('❌ Вариант не найден. Выберите дату заново.', {
               reply_markup: {
-                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+                inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
               }
             });
             return ctx.scene.leave();
@@ -620,7 +621,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
             await ctx.answerCbQuery();
             await ctx.reply('❌ Урок не соответствует выбранному предмету. Выберите дату заново.', {
               reply_markup: {
-                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+                inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
               }
             });
             return ctx.scene.leave();
@@ -636,7 +637,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
           await ctx.answerCbQuery();
           await ctx.reply('❌ Произошла ошибка. Попробуйте позже.', {
             reply_markup: {
-              inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+              inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
             }
           });
           return ctx.scene.leave();
@@ -650,7 +651,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
     // Показан список существующих — ждём кнопки, а не текст
     if (ctx.wizard.state.seenLastId != null && ctx.wizard.state.pendingMode == null) {
       if (ctx.message && ctx.message.text) {
-        await ctx.reply('Выбери действие кнопками: ➕ Добавить / 🔄 Заменить / ❌ Отмена');
+        await ctx.reply('Выбери действие кнопками: ➕ Добавить / 🔄 Заменить / ❌ Отменить');
       }
       return;
     }
@@ -675,7 +676,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
             `или обратитесь к администратору для добавления предмета в расписание.`,
           {
             reply_markup: {
-              inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+              inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
             }
           }
         );
@@ -695,7 +696,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
       if (!keyboard) {
         await ctx.reply(`❌ В ближайшие 2 недели нет уроков по предмету "${subjectName}".`, {
           reply_markup: {
-            inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+            inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
           }
         });
         return ctx.scene.leave();
@@ -716,7 +717,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
       logger.error('Ошибка при поиске предмета:', error);
       await ctx.reply('❌ Произошла ошибка при поиске предмета. Попробуйте позже.', {
         reply_markup: {
-          inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+          inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
         }
       });
       return ctx.scene.leave();
@@ -732,7 +733,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
       if (action === 'back_to_menu' || action === 'homework_cancel') {
         await ctx.reply('❌ Действие отменено.', {
           reply_markup: {
-            inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+            inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
           }
         });
         return ctx.scene.leave();
@@ -749,7 +750,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
       ctx.wizard.state;
 
     if (pendingMode == null) {
-      await ctx.reply('Выбери действие кнопками: ➕ Добавить / 🔄 Заменить / ❌ Отмена');
+      await ctx.reply('Выбери действие кнопками: ➕ Добавить / 🔄 Заменить / ❌ Отменить');
       return;
     }
 
@@ -781,7 +782,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
               `📝 ${content}`,
             {
               reply_markup: {
-                inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+                inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
               }
             }
           );
@@ -791,7 +792,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
         if (rows.length === 0) {
           await ctx.reply('⚠️ Запись пропала, пока ты писал. Попробуй добавить заново:', {
             reply_markup: {
-              inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+              inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
             }
           });
           return ctx.scene.leave();
@@ -809,7 +810,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
         logger.error('Ошибка при замене домашнего задания:', error);
         await ctx.reply('❌ Произошла ошибка при замене домашнего задания. Попробуйте позже.', {
           reply_markup: {
-            inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+            inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
           }
         });
         return ctx.scene.leave();
@@ -842,7 +843,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
           `📝 ${content}`,
         {
           reply_markup: {
-            inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+            inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
           }
         }
       );
@@ -850,7 +851,7 @@ const addHomeworkOnDateScene = new Scenes.WizardScene(
       logger.error('Ошибка при сохранении домашнего задания:', error);
       await ctx.reply('❌ Произошла ошибка при сохранении домашнего задания. Попробуйте позже.', {
         reply_markup: {
-          inline_keyboard: [[{ text: '🔙 Вернуться в меню', callback_data: 'back_to_menu' }]]
+          inline_keyboard: [[{ text: '🔙 В меню', callback_data: 'back_to_menu' }]]
         }
       });
     }

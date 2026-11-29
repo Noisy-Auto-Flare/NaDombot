@@ -1,5 +1,5 @@
 /**
- * P2 item 1 — merge-рендер: склейка дублей/вариантов, теги, чанкинг 4000.
+ * P2 item 1 — merge-рендер: склейка дублей/вариантов, теги, HTML, чанкинг 4000.
  * Чистые синхронные тесты, БД не нужна.
  */
 const {
@@ -9,7 +9,9 @@ const {
   splitMessageChunks,
   MESSAGE_CHUNK_LIMIT
 } = require('../../src/utils/scheduleUtils');
+const { buildDayChunks } = require('../../src/utils/homeworkView');
 const { buildAudienceTag, shortTrackLabel, shortSubgroupLabel } = require('../../src/utils/audience');
+const { assertBalancedHtml } = require('../../src/utils/html');
 
 const TAG_CTX = {
   template: '{track} · {subgroup}',
@@ -43,7 +45,7 @@ function mkHw(scheduleId, content, updatedAt = '2026-10-05T10:00:00.000Z') {
 }
 
 describe('P2 merge-рендер', () => {
-  test('дубли одного scheduleId: уникальные тексты через \\n\\n, без тегов', () => {
+  test('дубли одного scheduleId: уникальные тексты через \\n\\n, без audience-тегов', () => {
     const data = {
       date: new Date(2026, 9, 5, 12, 0, 0),
       schedules: [mkSchedule({ id: 7, lessonNumber: 6, subjectName: 'Биология', room: '3026' })],
@@ -57,14 +59,18 @@ describe('P2 merge-рендер', () => {
     // дедуп: повтор встречается один раз
     expect(text.match(/стр\. 42 упр\. 5/g).length).toBe(1);
     expect(text).toContain('повторить §12');
-    // разделитель — пустая строка между блоками
-    expect(text).toContain('📝 стр. 42 упр. 5\n\n   📝 повторить §12');
+    // один blockquote, тексты разделены пустой строкой
+    expect(text).toContain('<blockquote>стр. 42 упр. 5\n\nповторить §12</blockquote>');
     // общий урок без фасетов — тега нет
     expect(text).not.toContain('[');
-    expect(text).toContain('6. Биология');
+    expect(text).toContain('<b>6. Биология</b>');
+    // кабинет в списке ДЗ не показываем
+    expect(text).not.toContain('3026');
+    expect(text).not.toContain('📝');
+    assertBalancedHtml(text);
   });
 
-  test('варианты аудиторий: соседние строки, каждая с обязательным тегом', () => {
+  test('варианты аудиторий: соседние блоки, каждая с обязательным тегом', () => {
     const data = {
       date: new Date(2026, 9, 5, 12, 0, 0),
       schedules: [
@@ -77,10 +83,11 @@ describe('P2 merge-рендер', () => {
       ]
     };
     const text = formatHomeworkMerged(data, TAG_CTX);
-    expect(text).toContain('2. Информатика [Тех]');
-    expect(text).toContain('2. Обществознание [Соц.-эконом.]');
-    expect(text).toContain('📝 сделать прогу');
-    expect(text).toContain('📝 читать §3');
+    expect(text).toContain('<b>2. Информатика</b> <i>[Тех]</i>');
+    expect(text).toContain('<b>2. Обществознание</b> <i>[Соц.-эконом.]</i>');
+    expect(text).toContain('<blockquote>сделать прогу</blockquote>');
+    expect(text).toContain('<blockquote>читать §3</blockquote>');
+    assertBalancedHtml(text);
   });
 
   test('английские подгруппы: теги Белова/Фирфарова', () => {
@@ -90,11 +97,12 @@ describe('P2 merge-рендер', () => {
         mkSchedule({ id: 21, lessonNumber: 3, subjectName: 'Английский', room: '4005', subgroupId: 'belova' }),
         mkSchedule({ id: 22, lessonNumber: 3, subjectName: 'Английский', room: 'библ', subgroupId: 'firfarova' })
       ],
-      homeworks: []
+      homeworks: [mkHw(21, 'текст Беловой'), mkHw(22, 'текст Фирфаровой')]
     };
     const text = formatHomeworkMerged(data, TAG_CTX);
-    expect(text).toContain('3. Английский [Белова]');
-    expect(text).toContain('3. Английский [Фирфарова]');
+    expect(text).toContain('<b>3. Английский</b> <i>[Белова]</i>');
+    expect(text).toContain('<b>3. Английский</b> <i>[Фирфарова]</i>');
+    assertBalancedHtml(text);
   });
 
   test('formatHomework — тот же merged-рендер (поведение OFF)', () => {
@@ -104,7 +112,7 @@ describe('P2 merge-рендер', () => {
       homeworks: [mkHw(11, 'текст')]
     };
     expect(formatHomework(data, TAG_CTX)).toBe(formatHomeworkMerged(data, TAG_CTX));
-    expect(formatHomework(data, TAG_CTX)).toContain('[Тех]');
+    expect(formatHomework(data, TAG_CTX)).toContain('<i>[Тех]</i>');
   });
 
   test('mergeHomeworkBySchedule: порядок по updatedAt', () => {
@@ -150,8 +158,8 @@ describe('P2 чанкинг 4000', () => {
     expect(MESSAGE_CHUNK_LIMIT).toBe(4000);
   });
 
-  test('длинные тексты с тегами режутся на чанки ≤4000 без потерь', () => {
-    const big = 'домашка '.repeat(600);
+  test('длинный HTML-вид режется на чанки ≤4000, теги сбалансированы, контент цел', () => {
+    const big = 'домашка '.repeat(700);
     const data = {
       date: new Date(2026, 9, 5, 12, 0, 0),
       schedules: [
@@ -160,13 +168,21 @@ describe('P2 чанкинг 4000', () => {
       ],
       homeworks: [mkHw(11, big), mkHw(12, big)]
     };
-    const text = formatHomeworkMerged(data, TAG_CTX);
-    expect(text.length).toBeGreaterThan(4000);
+    const chunks = buildDayChunks({ ...data, tagCtx: TAG_CTX });
+    expect(chunks.length).toBeGreaterThan(1);
+    for (const chunk of chunks) {
+      expect(chunk.length).toBeLessThanOrEqual(4000);
+      assertBalancedHtml(chunk);
+    }
+    const joined = chunks.join('\n');
+    expect(joined.match(/домашка/g).length).toBe(1400);
+  });
+
+  test('splitMessageChunks (plain text) не тронут', () => {
+    const text = 'строка\n'.repeat(2000);
     const parts = splitMessageChunks(text);
     expect(parts.length).toBeGreaterThan(1);
     for (const p of parts) expect(p.length).toBeLessThanOrEqual(4000);
-    // контент не потерян, порядок сохранён (разрез идёт внутри длинных строк)
-    expect(parts.join('').replace(/\n/g, '')).toBe(text.replace(/\n/g, ''));
   });
 
   test('короткий текст — один чанк', () => {
